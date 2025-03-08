@@ -161,4 +161,24 @@ inline constexpr std::array ipm_time_trace{
     TimeTraceEntry{SolveTimeTracerID::INEQUALITY_JACOBIAN, "∂cᵢ/∂x", 2},
 };
 
+/// Augmented Lagrangian method time trace.
+inline constexpr std::array al_time_trace{
+    TimeTraceEntry{SolveTimeTracerID::SOLVER, "solver", 0},
+    TimeTraceEntry{SolveTimeTracerID::SETUP, "setup", 1},
+    TimeTraceEntry{SolveTimeTracerID::ITERATION, "iteration", 1},
+    TimeTraceEntry{SolveTimeTracerID::CALLBACKS, "callbacks", 2},
+    TimeTraceEntry{SolveTimeTracerID::KKT_MATRIX_BUILD, "KKT matrix build", 2},
+    TimeTraceEntry{SolveTimeTracerID::KKT_MATRIX_FACTOR, "KKT matrix factor",
+                   2},
+    TimeTraceEntry{SolveTimeTracerID::KKT_SYSTEM_SOLVE, "KKT system solve", 2},
+    TimeTraceEntry{SolveTimeTracerID::LINE_SEARCH, "line search", 2},
+    TimeTraceEntry{SolveTimeTracerID::COST, "f(x)", 2},
+    TimeTraceEntry{SolveTimeTracerID::GRADIENT, "∇f(x)", 2},
+    TimeTraceEntry{SolveTimeTracerID::HESSIAN, "∇²ₓₓL", 2},
+    TimeTraceEntry{SolveTimeTracerID::EQUALITY_CONSTRAINTS, "cₑ(x)", 2},
+    TimeTraceEntry{SolveTimeTracerID::EQUALITY_JACOBIAN, "∂cₑ/∂x", 2},
+    TimeTraceEntry{SolveTimeTracerID::INEQUALITY_CONSTRAINTS, "cᵢ(x)", 2},
+    TimeTraceEntry{SolveTimeTracerID::INEQUALITY_JACOBIAN, "∂cᵢ/∂x", 2},
+};
+
 }  // namespace slp::detail

@@ -40,6 +40,8 @@
 #include "sleipnir/autodiff/similarity2.hpp"
 #include "sleipnir/autodiff/similarity3.hpp"
 #include "sleipnir/autodiff/unit_vector.hpp"
+#include "sleipnir/optimization/solver/al.hpp"
+#include "sleipnir/optimization/solver/al_matrix_callbacks.hpp"
 #include "sleipnir/optimization/solver/control_flow.hpp"
 #include "sleipnir/optimization/solver/detail/bounds.hpp"
 #include "sleipnir/optimization/solver/detail/kkt_system.hpp"
@@ -781,10 +783,10 @@ class Problem {
       status = solve_sqp(options, spy, x);
     } else {
       if (options.diagnostics) {
-        detail::println("\nInvoking IPM solver\n");
+        detail::println("\nInvoking augmented Lagrangian solver\n");
       }
 
-      status = solve_ipm(options, spy, x);
+      status = solve_al(options, spy, x);
     }
 
     if (options.diagnostics) {
@@ -1531,6 +1533,208 @@ class Problem {
 
     if (status == ExitStatus::SUCCESS) {
       m_solution.emplace(scaling, std::move(iterates.y), std::move(iterates.s),
+                         std::move(iterates.z));
+    }
+
+    return status;
+  }
+
+  ExitStatus solve_al(const Options<Scalar>& options, [[maybe_unused]] bool spy,
+                      DenseVector& x) {
+    using SparseMatrix = Eigen::SparseMatrix<Scalar>;
+    using SparseVector = Eigen::SparseVector<Scalar>;
+    using namespace detail;
+    using enum SetupTimeTracerID;
+
+    RealVector<Scalar> x_ad{m_decision_variables};
+    RealVector<Scalar> wrt{m_tangent_variables};
+
+    // Set up cost function
+    Real f = m_f.value_or(Scalar(0));
+
+    int num_equality_constraints = m_equality_constraints.size();
+    int num_inequality_constraints = m_inequality_constraints.size();
+
+    gch::small_vector<
+        std::function<ControlFlow(const IterationInfo<Scalar>& info)>>
+        iteration_callbacks;
+    for (const auto& callback : m_iteration_callbacks) {
+      iteration_callbacks.emplace_back(callback);
+    }
+    for (const auto& callback : m_persistent_iteration_callbacks) {
+      iteration_callbacks.emplace_back(callback);
+    }
+
+    RealVector<Scalar> c_e_ad{m_equality_constraints};
+    RealVector<Scalar> c_i_ad{m_inequality_constraints};
+
+    // Set up constraint part of Lagrangian
+    //
+    //   L_c(xₖ, yₖ, zₖ) = −yₖᵀcₑ(xₖ) − zₖᵀdiag(a)cᵢ(xₖ)
+    //     + 1/2ρcₑᵀcₑ + 1/2ρcᵢᵀdiag(a)cᵢ
+    //
+    // where aᵢ = if zᵢ − ρcᵢ > 0 { 1 } else { 0 } denotes the inequality
+    // constraint active set. The terms are summed elementwise so each
+    // constraint has its own penalty parameter, which includes the constraint's
+    // scaling.
+    RealVector<Scalar> ρ_e_ad(num_equality_constraints);
+    RealVector<Scalar> ρ_i_ad(num_inequality_constraints);
+    RealVector<Scalar> a_ad(num_inequality_constraints);
+    RealVector<Scalar> y_ad(num_equality_constraints);
+    RealVector<Scalar> z_ad(num_inequality_constraints);
+    Real<Scalar> L_c(Scalar(0));
+    for (int row = 0; row < num_equality_constraints; ++row) {
+      L_c +=
+          c_e_ad[row] * (Scalar(0.5) * ρ_e_ad[row] * c_e_ad[row] - y_ad[row]);
+    }
+    for (int row = 0; row < num_inequality_constraints; ++row) {
+      L_c += a_ad[row] * c_i_ad[row] *
+             (Scalar(0.5) * ρ_i_ad[row] * c_i_ad[row] - z_ad[row]);
+    }
+
+    TimeTracerTree<SetupTimeTracer, ipm_setup_time_trace> ad_setup_tracers{
+        options.diagnostics};
+    ScopedTimeTracer setup_tracer{ad_setup_tracers[SETUP]};
+
+    // Set up gradient autodiff
+    PhaseTimeTracer phase_tracer{ad_setup_tracers[GRADIENT]};
+    Gradient g{f, wrt};
+
+    phase_tracer.next(ad_setup_tracers[HESSIAN]);
+
+    // Set up cost part of Lagrangian Hessian autodiff
+    PhaseTimeTracer hessian_phase_tracer{ad_setup_tracers[HESSIAN_COST]};
+    Hessian<Scalar, Eigen::Lower> H_f{f, wrt};
+
+    // Set up constraint part of Lagrangian Hessian autodiff
+    hessian_phase_tracer.next(ad_setup_tracers[HESSIAN_CONSTRAINTS]);
+    Hessian<Scalar, Eigen::Lower> H_c{L_c, wrt};
+
+    hessian_phase_tracer.stop();
+
+    // Set up equality constraint Jacobian autodiff
+    phase_tracer.next(ad_setup_tracers[EQUALITY_JACOBIAN]);
+    Jacobian A_e{c_e_ad, wrt};
+
+    // Set up inequality constraint Jacobian autodiff
+    phase_tracer.next(ad_setup_tracers[INEQUALITY_JACOBIAN]);
+    Jacobian A_i{c_i_ad, wrt};
+
+    phase_tracer.stop();
+    setup_tracer.stop();
+
+    if (options.diagnostics) {
+      print_setup_diagnostics(ad_setup_tracers);
+    }
+
+#ifndef SLEIPNIR_DISABLE_DIAGNOSTICS
+    // Sparsity pattern files written when spy flag is set
+    std::optional<Spy<Scalar>> H_spy;
+    std::optional<Spy<Scalar>> A_e_spy;
+    std::optional<Spy<Scalar>> A_i_spy;
+
+    if (spy) {
+      H_spy.emplace("H.spy", "Hessian", "Decision variables",
+                    "Decision variables");
+      A_e_spy.emplace("A_e.spy", "Equality constraint Jacobian", "Constraints",
+                      "Decision variables");
+      A_i_spy.emplace("A_i.spy", "Inequality constraint Jacobian",
+                      "Constraints", "Decision variables");
+      iteration_callbacks.push_back([&](const IterationInfo<Scalar>& info) {
+        H_spy->add(info.H);
+        A_e_spy->add(info.A_e);
+        A_i_spy->add(info.A_i);
+        return ControlFlow::CONTINUE;
+      });
+    }
+#endif
+
+    const auto [bound_constraint_mask, tangent_bounds,
+                conflicting_bound_indices] =
+        get_bounds<Scalar>(m_tangent_variables, m_inequality_constraints,
+                           A_i.value());
+    if (!conflicting_bound_indices.empty()) {
+      if (options.diagnostics) {
+        print_bound_constraint_global_infeasibility_error(
+            conflicting_bound_indices);
+      }
+      return ExitStatus::GLOBALLY_INFEASIBLE;
+    }
+
+#ifdef SLEIPNIR_ENABLE_BOUND_PROJECTION
+    // Only Euclidean decision variables, whose tangent coordinates are
+    // themselves, can be bounded
+    gch::small_vector<std::pair<Scalar, Scalar>> ambient_bounds(
+        x.rows(), {-std::numeric_limits<Scalar>::infinity(),
+                   std::numeric_limits<Scalar>::infinity()});
+    for (const auto& run : m_product_manifold.euclidean_runs()) {
+      std::copy_n(tangent_bounds.begin() + run.tangent_offset, run.size,
+                  ambient_bounds.begin() + run.ambient_offset);
+    }
+    project_onto_bounds(x, ambient_bounds);
+#endif
+
+    // Automatically scale the cost and constraints. The problem scaling
+    // procedure is described in more detail in
+    // docs/algorithms.md#problem-scaling.
+    x_ad.set_value(x);
+    const ProblemScaling<Scalar> scaling{g.value(), A_e.value(), A_i.value()};
+
+    ALMatrixCallbacks<Scalar> matrix_callbacks{
+        m_product_manifold,
+        num_equality_constraints,
+        num_inequality_constraints,
+        [&](const DenseVector& x) -> Scalar {
+          x_ad.set_value(x);
+          return scaling.f * f.value();
+        },
+        [&](const DenseVector& x) -> SparseVector {
+          x_ad.set_value(x);
+          return scaling.f * g.value();
+        },
+        [&](const DenseVector& x, const DenseVector& y, const DenseVector& z,
+            Scalar ρ, const DenseVector& a) -> SparseMatrix {
+          x_ad.set_value(x);
+          y_ad.set_value(scaling.c_e.cwiseProduct(y));
+          z_ad.set_value(scaling.c_i.cwiseProduct(z));
+          ρ_e_ad.set_value(ρ * scaling.c_e.cwiseAbs2());
+          ρ_i_ad.set_value(ρ * scaling.c_i.cwiseAbs2());
+          a_ad.set_value(a);
+          return scaling.f * H_f.value() + H_c.value();
+        },
+        [&](const DenseVector& x) -> DenseVector {
+          x_ad.set_value(x);
+          return scaling.c_e.cwiseProduct(c_e_ad.value());
+        },
+        [&](const DenseVector& x) -> SparseMatrix {
+          x_ad.set_value(x);
+          return scaling.c_e.asDiagonal() * A_e.value();
+        },
+        [&](const DenseVector& x) -> DenseVector {
+          x_ad.set_value(x);
+          return scaling.c_i.cwiseProduct(c_i_ad.value());
+        },
+        [&](const DenseVector& x) -> SparseMatrix {
+          x_ad.set_value(x);
+          return scaling.c_i.asDiagonal() * A_i.value();
+        },
+        scaling};
+
+    // Invoke augmented Lagrangian solver
+    ALIterates<Scalar> iterates{
+        .x = std::move(x),
+        .y = DenseVector::Zero(num_equality_constraints),
+        .z = DenseVector::Zero(num_inequality_constraints)};
+    const auto status =
+        al<Scalar>(matrix_callbacks, iteration_callbacks, options, iterates);
+    x = std::move(iterates.x);
+
+    if (status == ExitStatus::SUCCESS) {
+      // The solver has no slacks, so use the inequality constraint values. The
+      // lower bound keeps S⁻¹Z finite for active constraints.
+      DenseVector s =
+          matrix_callbacks.c_i(x).cwiseMax(Scalar(options.tolerance));
+      m_solution.emplace(scaling, std::move(iterates.y), std::move(s),
                          std::move(iterates.z));
     }
 

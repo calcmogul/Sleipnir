@@ -239,6 +239,97 @@ Scalar kkt_error_one_norm(const IPMIterates<Scalar>& iterates,
          (c_i - s).template lpNorm<1>();
 }
 
+/// Returns the scaling factor that keeps the augmented Lagrangian method's
+/// stationarity error from going below its rounding error floor.
+///
+/// @tparam Scalar Scalar type.
+/// @param iterates The iterates.
+/// @param first_derivatives Cost function gradient and constraint Jacobians.
+/// @param tolerance Solver tolerance.
+/// @return The factor to divide the stationarity error by.
+template <typename Scalar>
+Scalar stationarity_error_scaling(
+    const ALIterates<Scalar>& iterates,
+    const ALFirstDerivatives<Scalar>& first_derivatives, Scalar tolerance) {
+  const auto& [x, y, z] = iterates;
+  const auto& [g, A_e, A_i] = first_derivatives;
+
+  constexpr Scalar ε = std::numeric_limits<Scalar>::epsilon();
+
+  // The stationarity residual must not go below its rounding error floor κεω,
+  // where κ is how much the problem amplifies rounding error and ω is the size
+  // of the largest stationarity terms. If κεω > tol, the solver stalls instead
+  // of terminating.
+  //
+  // κ is unknown, so assume κ ≤ ε^(-3/8) (≈ 7.4e5 for double, 395 for float).
+  // Then the floor is at most
+  //
+  //   κεω ≤ ε^(-3/8) εω = ε^(5/8) ω
+  //
+  // and dividing the residual by ε^(5/8) ω/tol makes it meet tol at the floor.
+  // Dividing by less than 1 would tighten tol instead, so
+  //
+  //   s_d = max(1, ε^(5/8) ω/tol)
+
+  // ω = ‖|∇f| + |Aₑ|ᵀ|y| + |Aᵢ|ᵀ|z|‖_∞
+  const Scalar ω = (g.cwiseAbs() + A_e.cwiseAbs().transpose() * y.cwiseAbs() +
+                    A_i.cwiseAbs().transpose() * z.cwiseAbs())
+                       .toDense()
+                       .template lpNorm<Eigen::Infinity>();
+
+  return std::max(Scalar(1), consteval_pow(ε, Scalar(0.625)) * ω / tolerance);
+}
+
+/// Returns the ∞-norm of the scaled KKT condition errors for the augmented
+/// Lagrangian method.
+///
+/// @tparam Scalar Scalar type.
+/// @param iterates The iterates.
+/// @param function_values Cost function and constraint values.
+/// @param first_derivatives Cost function gradient and constraint Jacobians.
+/// @param tolerance Solver tolerance.
+/// @return The ∞-norm of the KKT condition errors.
+template <typename Scalar>
+Scalar kkt_error_inf_norm(const ALIterates<Scalar>& iterates,
+                          const ALFunctionValues<Scalar>& function_values,
+                          const ALFirstDerivatives<Scalar>& first_derivatives,
+                          Scalar tolerance) {
+  using std::abs;
+
+  const auto& [x, y, z] = iterates;
+  const auto& [f, c_e, c_i] = function_values;
+  const auto& [g, A_e, A_i] = first_derivatives;
+
+  // The KKT conditions from docs/algorithms.md:
+  //
+  //   ∇f − Aₑᵀy − Aᵢᵀz = 0
+  //   zᵀcᵢ = 0
+  //   cₑ = 0
+  //   cᵢ ≥ 0
+
+  const Scalar s_d = stationarity_error_scaling<Scalar>(
+      iterates, first_derivatives, tolerance);
+
+  // s_c = max(sₘₐₓ, ‖z‖₁ / n) / sₘₐₓ
+  //
+  // See equation (5) of [2].
+  constexpr Scalar s_max(100);
+  Scalar s_c =
+      std::max(s_max, z.template lpNorm<1>() / Scalar(z.rows())) / s_max;
+
+  // ‖∇f − Aₑᵀy − Aᵢᵀz‖_∞ / s_d
+  // |zᵀcᵢ| / s_c
+  // ‖cₑ‖_∞
+  // ‖min(cᵢ, 0)‖_∞
+  return std::max({(g - A_e.transpose() * y - A_i.transpose() * z)
+                           .toDense()
+                           .template lpNorm<Eigen::Infinity>() /
+                       s_d,
+                   abs(z.dot(c_i)) / s_c,
+                   c_e.template lpNorm<Eigen::Infinity>(),
+                   c_i.cwiseMin(Scalar(0)).template lpNorm<Eigen::Infinity>()});
+}
+
 /// Returns the ∞-norm of the unscaled KKT condition errors for Newton's method.
 ///
 /// @tparam Scalar Scalar type.
@@ -342,6 +433,48 @@ Scalar unscaled_kkt_error_inf_norm(
   return kkt_error_inf_norm<Scalar>(iterates_unscaled, function_values_unscaled,
                                     first_derivatives_unscaled, μ_unscaled,
                                     tolerance);
+}
+
+/// Returns the ∞-norm of the unscaled KKT condition errors for the augmented
+/// Lagrangian method.
+///
+/// @tparam Scalar Scalar type.
+/// @param scaling Problem scaling.
+/// @param iterates Scaled iterates.
+/// @param function_values Scaled cost function and constraint values.
+/// @param first_derivatives Scaled cost function gradient and constraint
+///     Jacobians.
+/// @param tolerance Solver tolerance.
+/// @return The ∞-norm of the unscaled KKT condition errors.
+template <typename Scalar>
+Scalar unscaled_kkt_error_inf_norm(
+    const ProblemScaling<Scalar>& scaling, const ALIterates<Scalar>& iterates,
+    const ALFunctionValues<Scalar>& function_values,
+    const ALFirstDerivatives<Scalar>& first_derivatives, Scalar tolerance) {
+  using DenseVector = Eigen::VectorX<Scalar>;
+
+  if (scaling.is_identity()) {
+    return kkt_error_inf_norm<Scalar>(iterates, function_values,
+                                      first_derivatives, tolerance);
+  }
+
+  const Scalar inv_d_f = Scalar(1) / scaling.f;
+  const DenseVector inv_d_c_e = scaling.c_e.cwiseInverse();
+  const DenseVector inv_d_c_i = scaling.c_i.cwiseInverse();
+
+  const ALFunctionValues<Scalar> function_values_unscaled{
+      inv_d_f * function_values.f, inv_d_c_e.cwiseProduct(function_values.c_e),
+      inv_d_c_i.cwiseProduct(function_values.c_i)};
+  const ALFirstDerivatives<Scalar> first_derivatives_unscaled{
+      inv_d_f * first_derivatives.g,
+      inv_d_c_e.asDiagonal() * first_derivatives.A_e,
+      inv_d_c_i.asDiagonal() * first_derivatives.A_i};
+  const ALIterates<Scalar> iterates_unscaled{
+      iterates.x, scaling.c_e.cwiseProduct(iterates.y) * inv_d_f,
+      scaling.c_i.cwiseProduct(iterates.z) * inv_d_f};
+
+  return kkt_error_inf_norm<Scalar>(iterates_unscaled, function_values_unscaled,
+                                    first_derivatives_unscaled, tolerance);
 }
 
 }  // namespace slp::detail

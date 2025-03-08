@@ -625,3 +625,5 @@ f(λ) is nonzero for θ in [0, π], and A is positive, so both inverses exist. I
 [^5]: Eade, E. "Lie Groups for 2D and 3D Transformations", 2017. [https://www.ethaneade.com/lie.pdf](https://www.ethaneade.com/lie.pdf)
 
 [^6]: Celledoni, E., Marthinsen, H., and Owren, B. "An introduction to Lie group integrators – basics, new developments and applications", §2.1, 2012. [https://arxiv.org/abs/1207.0069](https://arxiv.org/abs/1207.0069)
+
+[^7]: Birgin, E. and Martínez, J. "Practical Augmented Lagrangian Methods for Constrained Optimization". SIAM, 2014. [https://doi.org/10.1137/1.9781611973365](https://doi.org/10.1137/1.9781611973365)
