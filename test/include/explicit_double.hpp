@@ -108,6 +108,9 @@ class ExplicitDouble {
   friend ExplicitDouble asin(const ExplicitDouble& x) {
     return ExplicitDouble{std::asin(x.m_value)};
   }
+  friend ExplicitDouble asinh(const ExplicitDouble& x) {
+    return ExplicitDouble{std::asinh(x.m_value)};
+  }
   friend ExplicitDouble atan(const ExplicitDouble& x) {
     return ExplicitDouble{std::atan(x.m_value)};
   }

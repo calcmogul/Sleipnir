@@ -130,8 +130,8 @@ ExitStatus newton(
 
   // Prints initial iterate diagnostics now and closes the iterate diagnostics
   // table when the solver exits
-  IterateDiagnosticsTable table{options.diagnostics, E_0,       f,
-                                Scalar(0),           Scalar(0), Scalar(0)};
+  IterateDiagnosticsTable table{options.diagnostics, E_0, f, Scalar(0),
+                                Scalar(0)};
 
   while (E_0 > options.tolerance) {
     ScopedTimeTracer inner_iter_tracer{diagnostics[ITERATION]};
@@ -145,7 +145,7 @@ ExitStatus newton(
 
     // Call iteration callbacks
     for (const auto& callback : iteration_callbacks) {
-      if (callback({iterations, x, {}, {}, {}, g, H, {}, {}}) ==
+      if (callback({iterations, x, {}, {}, g, H, {}, {}}) ==
           ControlFlow::BREAK) {
         return ExitStatus::CALLBACK_REQUESTED_STOP;
       }
@@ -249,7 +249,7 @@ ExitStatus newton(
     if (options.diagnostics) {
       print_iterate_diagnostics(iterations, IterationType::NORMAL,
                                 inner_iter_tracer.current_duration(), E_0, f,
-                                Scalar(0), Scalar(0), Scalar(0),
+                                Scalar(0), Scalar(0),
                                 kkt_system.hessian_regularization(),
                                 kkt_system.constraint_jacobian_regularization(),
                                 step.primal_inf_norm(), Scalar(1), α, α_max,

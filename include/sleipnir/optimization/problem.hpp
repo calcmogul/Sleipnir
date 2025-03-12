@@ -987,7 +987,11 @@ class Problem {
     using SparseVector = Eigen::SparseVector<Scalar>;
     using DenseMatrix = Eigen::MatrixX<Scalar>;
 
-    const auto& [scaling, y, s, z] = *m_solution;
+    const auto& [scaling, y, v, sqrt_μ] = *m_solution;
+
+    // z = √(μ)eᵛ
+    const DenseVector exp_v = v.array().exp().matrix();
+    const DenseVector z = sqrt_μ * exp_v;
 
     const int num_tangent_variables = m_tangent_variables.size();
     const int num_parameters = parameter_coordinates.rows();
@@ -1065,9 +1069,11 @@ class Problem {
                 .p_x;
       }
     } else {
-      // ∇f → ∇²ₓₚL, y → 0, μ → 0, cₑ → ∂cₑ/∂p, and cᵢ − s → ∂cᵢ/∂p
+      // ∇f → ∇²ₓₚL, y → 0, √(μ) → 0, cₑ → ∂cₑ/∂p, and cᵢ − s → ∂cᵢ/∂p
+      //
+      // Only pˣ is used because pᵛ isn't finite when √(μ) = 0
       detail::IPMKKTSystem<Scalar> system{H, A_e, A_i};
-      system.build(H, A_e, A_i, s, z);
+      system.build(H, A_e, A_i, exp_v);
       if (!system.factorize() || system.hessian_regularization() != Scalar(0) ||
           system.constraint_jacobian_regularization() != Scalar(0)) {
         return std::nullopt;
@@ -1076,9 +1082,9 @@ class Problem {
       for (int col = 0; col < num_parameters; ++col) {
         derivative.dx_dp.col(col) =
             system
-                .solve(SparseVector{H_xp.col(col)}, A_e, A_i, y_zero, s, z,
-                       Scalar(0), DenseVector{dc_e_dp.col(col)},
-                       DenseVector{dc_i_dp.col(col)})
+                .solve_soc(SparseVector{H_xp.col(col)}, A_e, A_i, y_zero,
+                           Scalar(0), DenseVector{dc_e_dp.col(col)},
+                           DenseVector{dc_i_dp.col(col)})
                 .p_x;
       }
     }
@@ -1104,8 +1110,8 @@ class Problem {
   // The list of inequality constraints: cᵢ(x) ≥ 0
   gch::small_vector<Real<Scalar>> m_inequality_constraints;
 
-  // The scaled problem's duals and slacks at the last successful solve's
-  // solution, and the problem scaling
+  // The scaled problem's duals and log-domain variables at the last successful
+  // solve's solution, and the problem scaling
   struct Solution {
     // The problem scaling
     ProblemScaling<Scalar> scaling;
@@ -1113,11 +1119,11 @@ class Problem {
     // The equality constraint duals
     DenseVector y;
 
-    // The inequality constraint slacks
-    DenseVector s;
+    // The log-domain variables
+    DenseVector v;
 
-    // The inequality constraint duals
-    DenseVector z;
+    // Square root of the barrier parameter
+    Scalar sqrt_μ;
   };
   std::optional<Solution> m_solution;
 
@@ -1210,7 +1216,7 @@ class Problem {
     const auto status =
         newton<Scalar>(matrix_callbacks, iteration_callbacks, options, x);
     if (status == ExitStatus::SUCCESS) {
-      m_solution.emplace(scaling, DenseVector{}, DenseVector{}, DenseVector{});
+      m_solution.emplace(scaling, DenseVector{}, DenseVector{}, Scalar(0));
     }
 
     return status;
@@ -1339,7 +1345,7 @@ class Problem {
 
     if (status == ExitStatus::SUCCESS) {
       m_solution.emplace(scaling, std::move(iterates.y), DenseVector{},
-                         DenseVector{});
+                         Scalar(0));
     }
 
     return status;
@@ -1374,7 +1380,8 @@ class Problem {
     RealVector<Scalar> c_e_ad{m_equality_constraints};
     RealVector<Scalar> c_i_ad{m_inequality_constraints};
     RealVector<Scalar> y_ad(num_equality_constraints);
-    RealVector<Scalar> z_ad(num_inequality_constraints);
+    RealVector<Scalar> v_ad(num_inequality_constraints);
+    Real<Scalar> sqrt_μ_ad;
 
     TimeTracerTree<SetupTimeTracer, ipm_setup_time_trace> ad_setup_tracers{
         options.diagnostics};
@@ -1392,8 +1399,10 @@ class Problem {
 
     // Set up constraint part of Lagrangian Hessian autodiff
     hessian_phase_tracer.next(ad_setup_tracers[HESSIAN_CONSTRAINTS]);
-    Hessian<Scalar, Eigen::Lower> H_c{-y_ad.T() * c_e_ad - z_ad.T() * c_i_ad,
-                                      wrt};
+    Hessian<Scalar, Eigen::Lower> H_c{
+        -y_ad.T() * c_e_ad -
+            sqrt_μ_ad * (v_ad.cwise_transform(&slp::exp<Scalar>).T() * c_i_ad),
+        wrt};
 
     hessian_phase_tracer.stop();
 
@@ -1459,6 +1468,10 @@ class Problem {
     project_onto_bounds(x, ambient_bounds);
 #endif
 
+    bool is_nlp = f.type() > ExpressionType::QUADRATIC ||
+                  equality_constraint_type() > ExpressionType::LINEAR ||
+                  inequality_constraint_type() > ExpressionType::LINEAR;
+
     // Automatically scale the cost and constraints. The problem scaling
     // procedure is described in more detail in
     // docs/algorithms.md#problem-scaling.
@@ -1477,18 +1490,24 @@ class Problem {
           x_ad.set_value(x);
           return scaling.f * g.value();
         },
-        [&](const DenseVector& x, const DenseVector& y,
-            const DenseVector& z) -> SparseMatrix {
+        [&](const DenseVector& x, const DenseVector& y, const DenseVector& v,
+            Scalar sqrt_μ) -> SparseMatrix {
           x_ad.set_value(x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
-          z_ad.set_value(scaling.c_i.cwiseProduct(z));
+          // The multipliers for the unscaled constraints are
+          // D_cᵢz = √(μ)exp(v + ln(D_cᵢ))
+          v_ad.set_value((v.array() + scaling.c_i.array().log()).matrix());
+          sqrt_μ_ad.set_value(sqrt_μ);
           return scaling.f * H_f.value() + H_c.value();
         },
-        [&](const DenseVector& x, const DenseVector& y,
-            const DenseVector& z) -> SparseMatrix {
+        [&](const DenseVector& x, const DenseVector& y, const DenseVector& v,
+            Scalar sqrt_μ) -> SparseMatrix {
           x_ad.set_value(x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
-          z_ad.set_value(scaling.c_i.cwiseProduct(z));
+          // The multipliers for the unscaled constraints are
+          // D_cᵢz = √(μ)exp(v + ln(D_cᵢ))
+          v_ad.set_value((v.array() + scaling.c_i.array().log()).matrix());
+          sqrt_μ_ad.set_value(sqrt_μ);
           return H_c.value();
         },
         [&](const DenseVector& x) -> DenseVector {
@@ -1510,28 +1529,27 @@ class Problem {
         scaling};
 
     // Invoke interior-point method solver
-    // Use the same initial slacks, duals, and barrier parameter as the
-    // x-only ipm() overload
-    const DenseVector c_i = matrix_callbacks.c_i(x);
+    //
+    // Use the same initial log-domain variables, duals, and barrier parameter
+    // as the x-only ipm() overload
     IPMIterates<Scalar> iterates{
         .x = std::move(x),
-        .s = (c_i.array() >= Scalar(1e-2)).select(c_i, Scalar(1)),
         .y = DenseVector::Zero(num_equality_constraints),
-        .z = DenseVector::Ones(num_inequality_constraints)};
-    Scalar μ = Scalar(0.1) * scaling.f;
+        .v = DenseVector::Zero(num_inequality_constraints)};
+    Scalar sqrt_μ = Scalar(0.1) * scaling.f;
     int iterations = 0;
 
-    const auto status =
-        ipm<Scalar>(matrix_callbacks, iteration_callbacks, options, false,
+    const auto status = ipm<Scalar>(matrix_callbacks, is_nlp,
+                                    iteration_callbacks, options, false,
 #ifdef SLEIPNIR_ENABLE_BOUND_PROJECTION
-                    bound_constraint_mask,
+                                    bound_constraint_mask,
 #endif
-                    iterates, μ, iterations);
+                                    iterates, sqrt_μ, iterations);
     x = std::move(iterates.x);
 
     if (status == ExitStatus::SUCCESS) {
-      m_solution.emplace(scaling, std::move(iterates.y), std::move(iterates.s),
-                         std::move(iterates.z));
+      m_solution.emplace(scaling, std::move(iterates.y), std::move(iterates.v),
+                         sqrt_μ);
     }
 
     return status;

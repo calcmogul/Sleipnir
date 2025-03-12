@@ -643,13 +643,11 @@ constexpr char mkd_doc_slp_IterationInfo_g[] = R"doc(The gradient of the cost fu
 
 constexpr char mkd_doc_slp_IterationInfo_iteration[] = R"doc(The solver iteration.)doc";
 
-constexpr char mkd_doc_slp_IterationInfo_s[] = R"doc(The inequality constraint slack variables.)doc";
+constexpr char mkd_doc_slp_IterationInfo_v[] = R"doc(The log-domain variables.)doc";
 
 constexpr char mkd_doc_slp_IterationInfo_x[] = R"doc(The decision variables.)doc";
 
 constexpr char mkd_doc_slp_IterationInfo_y[] = R"doc(The equality constraint dual variables.)doc";
-
-constexpr char mkd_doc_slp_IterationInfo_z[] = R"doc(The inequality constraint dual variables.)doc";
 
 constexpr char mkd_doc_slp_Jacobian[] =
 R"doc(This class calculates the Jacobian of a vector of expressions with
@@ -2688,13 +2686,13 @@ constexpr char mkd_doc_slp_Problem_SolutionDerivative_dx_dp[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_Problem_SolutionDerivative_wrt[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Problem_Solution_s[] = R"doc()doc";
-
 constexpr char mkd_doc_slp_Problem_Solution_scaling[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Problem_Solution_y[] = R"doc()doc";
+constexpr char mkd_doc_slp_Problem_Solution_sqrt_μ[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Problem_Solution_z[] = R"doc()doc";
+constexpr char mkd_doc_slp_Problem_Solution_v[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Problem_Solution_y[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_Problem_add_callback[] =
 R"doc(Adds a callback to be called at the beginning of each solver

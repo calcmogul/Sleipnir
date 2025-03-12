@@ -89,19 +89,16 @@ struct IPMStep {
 
   /// Decision variable primal step.
   DenseVector p_x;
-  /// Inequality constraint slack variable primal step.
-  DenseVector p_s;
   /// Equality constraint dual step.
   DenseVector p_y;
-  /// Inequality constraint dual step.
-  DenseVector p_z;
+  /// Log-domain variable step.
+  DenseVector p_v;
 
   /// Returns the infinity norm of the primal step.
   ///
   /// @return The infinity norm of the primal step.
   Scalar primal_inf_norm() const {
-    return std::max(p_x.template lpNorm<Eigen::Infinity>(),
-                    p_s.template lpNorm<Eigen::Infinity>());
+    return p_x.template lpNorm<Eigen::Infinity>();
   }
 
   /// Returns the infinity norm of the dual step.
@@ -109,7 +106,7 @@ struct IPMStep {
   /// @return The infinity norm of the dual step.
   Scalar dual_inf_norm() const {
     return std::max(p_y.template lpNorm<Eigen::Infinity>(),
-                    p_z.template lpNorm<Eigen::Infinity>());
+                    p_v.template lpNorm<Eigen::Infinity>());
   }
 };
 
