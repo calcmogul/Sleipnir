@@ -8,7 +8,7 @@
 [![Python API](https://img.shields.io/badge/documentation-Python-blue?label=API%20Docs)](https://sleipnirgroup.github.io/Sleipnir/docs/py)
 [![Discord](https://img.shields.io/discord/975739302933856277?color=%23738ADB&label=Join%20our%20Discord&logo=discord&logoColor=white)](https://discord.gg/ad2EEZZwsS)
 
-Sleipnir is a reverse mode autodiff library, interior-point method, and NLP solver DSL for C++23 and Python. The DSL automatically chooses the best solver based on the problem structure.
+Sleipnir is a reverse mode autodiff library, interior-point method, and NLP solver DSL for C++23, Python, and Rust. The DSL automatically chooses the best solver based on the problem structure.
 
 Use cases include:
 
@@ -83,7 +83,7 @@ Sleipnir requires one of the following platforms:
   * The pre-built Python wheels require libstdc++
 * macOS 14.5 or greater
 
-The C++ library, and the Python package on architectures without a pre-built wheel, must be built from source with these [build dependencies](https://sleipnirgroup.github.io/Sleipnir/md_contributing.html).
+The C++ library, the Rust crate, and the Python package on architectures without a pre-built wheel must be built from source with these [build dependencies](https://sleipnirgroup.github.io/Sleipnir/md_contributing.html).
 
 ### C++
 
@@ -109,6 +109,16 @@ To use Sleipnir in Python 3.12 or greater, install `sleipnirgroup-jormungandr` f
 ```bash
 pip install sleipnirgroup-jormungandr
 ```
+
+### Rust
+
+To use Sleipnir in Rust, add the `sleipnir` crate from this repository to Cargo.toml:
+```toml
+[dependencies]
+sleipnir = { git = "https://github.com/SleipnirGroup/Sleipnir.git" }
+```
+
+See [its README](https://github.com/SleipnirGroup/Sleipnir/blob/main/rust/sleipnir/README.md) for details.
 
 ## Docs
 
