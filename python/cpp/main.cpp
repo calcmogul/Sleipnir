@@ -88,7 +88,7 @@ NB_MODULE(_sleipnir, m) {
       optimization, "IterationInfo", DOC(slp, IterationInfo)};
 
   nb::class_<Problem<double>> problem{optimization, "Problem",
-                                      DOC(slp, Problem)};
+                                      DOC(slp, Problem, 2)};
 
   nb::enum_<DynamicsType> dynamics_type{optimization, "DynamicsType",
                                         DOC(slp, DynamicsType)};

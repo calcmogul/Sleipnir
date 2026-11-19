@@ -57,6 +57,9 @@ class Hessian;
 template <typename Scalar>
 class Jacobian;
 
+template <typename Scalar>
+class Problem;
+
 /// A real-valued autodiff expression.
 ///
 /// @tparam Scalar_ Scalar type.
@@ -428,6 +431,8 @@ class Real : public SleipnirBase {
   friend class Hessian;
   template <typename Scalar>
   friend class Jacobian;
+  template <typename Scalar>
+  friend class Problem;
 };
 
 template <typename Element, int Rows, int Cols>
