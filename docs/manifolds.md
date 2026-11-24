@@ -40,6 +40,8 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `problem.rotation3_decision_variable()`       | `Rotation3`    | 3D rotations, SO(3)        | identity           |
 | `problem.pose2_decision_variable()`           | `Pose2`        | 2D poses, SE(2)            | identity           |
 | `problem.pose3_decision_variable()`           | `Pose3`        | 3D poses, SE(3)            | identity           |
+| `problem.similarity2_decision_variable()`     | `Similarity2`  | 2D similarities, Sim(2)    | identity           |
+| `problem.similarity3_decision_variable()`     | `Similarity3`  | 3D similarities, Sim(3)    | identity           |
 
 `value()` and `set_value()` use the forms below. `set_value()` normalizes unit vectors and quaternions.
 
@@ -49,6 +51,7 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `Rotation2`     | angle in radians, in (−π, π]                           |
 | `Rotation3`     | unit quaternion (w, x, y, z)                           |
 | `Pose2/3`       | `translation()` and `rotation()` parts                 |
+| `Similarity2/3` | `translation()`, `rotation()`, and `log_scale()` parts |
 
 Each decision variable has a parameter counterpart with the same initial value, like `problem.pose2_parameter()`. Parameters hold known values that change between solves.
 
@@ -280,6 +283,14 @@ Similarly, angular velocity ω integrates with `q[k + 1] == q[k] * Rotation3(ω[
 
 The logarithm of a relative pose, `pose.relative_to(reference).log()`, is a pose error with linear and angular parts. Pose graphs use it as the residual. Each edge in a pose graph measures one pose relative to another.
 
+## Similarity transforms
+
+A similarity transform adds a scale s > 0 to a pose. It maps a point p to sRp + t. The scale is stored as the log scale σ = ln s. σ can be any real number, and s = e^σ stays positive, so no bound constraint is needed. Stepping σ by p_σ multiplies s by e^(p_σ). Likewise, stepping a rotation composes it with another rotation.
+
+`log_scale()` returns σ, and `scale()` returns e^σ. To set a scale s, call `log_scale().set_value(log(s))`. `Similarity2(translation, angle, scale)` constructs a constant 2D similarity transform. `Similarity2(translation, rotation, log_scale)` and `Similarity3(translation, rotation, log_scale)` construct one from parts. `==` also constrains the log scales equal.
+
+Similarity twists add a log-scale rate to a twist: `SimilarityTwist2(linear, angular, log_scale)` and `SimilarityTwist3(linear, angular, log_scale)`. `exp()` and `log()` map between them and similarity transforms like they do for poses.
+
 ## What the solver sees
 
 Each iteration, the solver builds the Newton step in the *tangent space*. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
@@ -293,5 +304,6 @@ The manifold curves, so the map from a step back to the manifold is nonlinear. I
 * a `Rotation2`'s cos θ and sin θ
 * a `Rotation3`'s w, x, y, and z
 * a pose's translation followed by its rotation
+* a similarity transform's translation, rotation, and log scale
 
 The gradient, Hessian, and Jacobians are with respect to the tangent space. The tangent space has one dimension per degree of freedom. When the problem has manifold variables, these matrices have fewer columns than `x` has rows.
