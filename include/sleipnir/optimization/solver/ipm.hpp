@@ -32,6 +32,7 @@
 #include "sleipnir/optimization/solver/util/iterates.hpp"
 #include "sleipnir/optimization/solver/util/kkt_error.hpp"
 #include "sleipnir/optimization/solver/util/kkt_system.hpp"
+#include "sleipnir/optimization/solver/util/tangent_space.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
 #include "sleipnir/util/assert.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
@@ -166,8 +167,7 @@ ExitStatus ipm(
   std::optional<IPMMatrixCallbacks<Scalar>> traced_matrices;
   if (options.diagnostics && !in_feasibility_restoration) {
     traced_matrices.emplace(
-        matrix_callbacks.num_decision_variables,
-        matrix_callbacks.num_equality_constraints,
+        matrix_callbacks.manifold, matrix_callbacks.num_equality_constraints,
         matrix_callbacks.num_inequality_constraints,
         traced(diagnostics[COST], matrix_callbacks.f),
         traced(diagnostics[GRADIENT], matrix_callbacks.g),
@@ -179,10 +179,16 @@ ExitStatus ipm(
         traced(diagnostics[INEQUALITY_JACOBIAN], matrix_callbacks.A_i),
         matrix_callbacks.scaling);
   }
-  const auto& matrices = traced_matrices ? *traced_matrices : matrix_callbacks;
+  const auto& ambient_matrices =
+      traced_matrices ? *traced_matrices : matrix_callbacks;
 #else
-  const auto& matrices = matrix_callbacks;
+  const auto& ambient_matrices = matrix_callbacks;
 #endif
+
+  // Take derivatives in the tangent space of the decision variables' manifold
+  TangentSpace tangent_space{ambient_matrices};
+  const auto& matrices = tangent_space.callbacks();
+  const auto& manifold = ambient_matrices.manifold;
 
   ScopedTimeTracer setup_tracer{diagnostics[SETUP]};
 
@@ -195,15 +201,15 @@ ExitStatus ipm(
   SparseMatrix H = matrices.H(x, y, z);
 
   // Ensure matrix callback dimensions are consistent
-  slp_assert(g.rows() == matrices.num_decision_variables);
-  slp_assert(H.rows() == matrices.num_decision_variables);
-  slp_assert(H.cols() == matrices.num_decision_variables);
+  slp_assert(g.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.cols() == matrices.manifold.ambient_dimension());
   slp_assert(c_e.rows() == matrices.num_equality_constraints);
   slp_assert(A_e.rows() == matrices.num_equality_constraints);
-  slp_assert(A_e.cols() == matrices.num_decision_variables);
+  slp_assert(A_e.cols() == matrices.manifold.ambient_dimension());
   slp_assert(c_i.rows() == matrices.num_inequality_constraints);
   slp_assert(A_i.rows() == matrices.num_inequality_constraints);
-  slp_assert(A_i.cols() == matrices.num_decision_variables);
+  slp_assert(A_i.cols() == matrices.manifold.ambient_dimension());
 
   IPMIterates<Scalar> trial_iterates;
   auto& [trial_x, trial_s, trial_y, trial_z] = trial_iterates;
@@ -212,7 +218,8 @@ ExitStatus ipm(
   auto& [trial_f, trial_c_e, trial_c_i] = trial_function_values;
 
   // Check for overconstrained problem
-  if (matrices.num_equality_constraints > matrices.num_decision_variables) {
+  if (matrices.num_equality_constraints >
+      matrices.manifold.ambient_dimension()) {
     if (options.diagnostics) {
       print_too_few_dofs_error(c_e);
     }
@@ -363,11 +370,12 @@ ExitStatus ipm(
     // α_min can be zero (e.g., when the constraint violation is zero), so also
     // end the line search when the step becomes negligible relative to the
     // iterate. This bounds the number of step size reductions.
-    const Scalar α_tiny = step.tiny_step_size(x, s);
+    const Scalar α_tiny =
+        step.tiny_step_size(x, s, tangent_space.retraction_jacobian(x));
 
     // Loop until a step is accepted
     while (!call_feasibility_restoration) {
-      trial_x = x + α * step.p_x;
+      manifold.retract(x, α, step.p_x, trial_x);
       trial_c_i = matrices.c_i(trial_x);
       if (options.feasible_ipm && c_i.cwiseGreater(Scalar(0)).all()) {
         // If the inequality constraints are all feasible, prevent them from
@@ -462,7 +470,7 @@ ExitStatus ipm(
           α_soc = fraction_to_the_boundary_rule<Scalar>(s, soc_step.p_s, τ);
           α_z_soc = fraction_to_the_boundary_rule<Scalar>(z, soc_step.p_z, τ);
 
-          trial_x = x + α_soc * soc_step.p_x;
+          manifold.retract(x, α_soc, soc_step.p_x, trial_x);
           trial_s = s + α_soc * soc_step.p_s;
           trial_y = y + α_soc * soc_step.p_y;
           trial_z = z + α_z_soc * soc_step.p_z;
@@ -523,7 +531,7 @@ ExitStatus ipm(
         Scalar current_kkt_error = kkt_error_one_norm<Scalar>(
             iterates, function_values, first_derivatives, μ);
 
-        trial_x = x + α_max * step.p_x;
+        manifold.retract(x, α_max, step.p_x, trial_x);
         trial_s = s + α_max * step.p_s;
         trial_y = y + α_max * step.p_y;
         trial_z = z + α_z * step.p_z;
@@ -599,8 +607,7 @@ ExitStatus ipm(
           return ControlFlow::CONTINUE;
         }
 
-        DenseVector trial_x =
-            info.x.segment(0, matrices.num_decision_variables);
+        DenseVector trial_x = info.x.segment(0, x.rows());
 
         const IPMFunctionValues<Scalar> trial_function_values{
             matrices.f(trial_x), matrices.c_e(trial_x), matrices.c_i(trial_x)};
@@ -624,7 +631,7 @@ ExitStatus ipm(
         }
       });
       auto status =
-          feasibility_restoration<Scalar>(matrices, callbacks, options,
+          feasibility_restoration<Scalar>(ambient_matrices, callbacks, options,
 #ifdef SLEIPNIR_ENABLE_BOUND_PROJECTION
                                           bound_constraint_mask,
 #endif

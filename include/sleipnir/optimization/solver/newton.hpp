@@ -22,6 +22,7 @@
 #include "sleipnir/optimization/solver/util/filter.hpp"
 #include "sleipnir/optimization/solver/util/kkt_error.hpp"
 #include "sleipnir/optimization/solver/util/kkt_system.hpp"
+#include "sleipnir/optimization/solver/util/tangent_space.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
 #include "sleipnir/util/assert.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
@@ -77,16 +78,22 @@ ExitStatus newton(
 #ifndef SLEIPNIR_DISABLE_DIAGNOSTICS
   std::optional<NewtonMatrixCallbacks<Scalar>> traced_matrices;
   if (options.diagnostics) {
-    traced_matrices.emplace(matrix_callbacks.num_decision_variables,
+    traced_matrices.emplace(matrix_callbacks.manifold,
                             traced(diagnostics[COST], matrix_callbacks.f),
                             traced(diagnostics[GRADIENT], matrix_callbacks.g),
                             traced(diagnostics[HESSIAN], matrix_callbacks.H),
                             matrix_callbacks.scaling);
   }
-  const auto& matrices = traced_matrices ? *traced_matrices : matrix_callbacks;
+  const auto& ambient_matrices =
+      traced_matrices ? *traced_matrices : matrix_callbacks;
 #else
-  const auto& matrices = matrix_callbacks;
+  const auto& ambient_matrices = matrix_callbacks;
 #endif
+
+  // Take derivatives in the tangent space of the decision variables' manifold
+  TangentSpace tangent_space{ambient_matrices};
+  const auto& matrices = tangent_space.callbacks();
+  const auto& manifold = ambient_matrices.manifold;
 
   ScopedTimeTracer setup_tracer{diagnostics[SETUP]};
 
@@ -95,9 +102,9 @@ ExitStatus newton(
   SparseMatrix H = matrices.H(x);
 
   // Ensure matrix callback dimensions are consistent
-  slp_assert(g.rows() == matrices.num_decision_variables);
-  slp_assert(H.rows() == matrices.num_decision_variables);
-  slp_assert(H.cols() == matrices.num_decision_variables);
+  slp_assert(g.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.cols() == matrices.manifold.ambient_dimension());
 
   DenseVector trial_x;
 
@@ -172,11 +179,12 @@ ExitStatus newton(
     // α_min is zero when the search direction is a descent direction, so also
     // end the line search when the step becomes negligible relative to the
     // iterate. This bounds the number of step size reductions.
-    const Scalar α_tiny = step.tiny_step_size(x);
+    const Scalar α_tiny =
+        step.tiny_step_size(x, tangent_space.retraction_jacobian(x));
 
     // Loop until a step is accepted
     while (1) {
-      trial_x = x + α * step.p_x;
+      manifold.retract(x, α, step.p_x, trial_x);
 
       trial_f = matrices.f(trial_x);
 
@@ -205,7 +213,7 @@ ExitStatus newton(
       if (α < α_min || α < α_tiny) {
         Scalar current_kkt_error = kkt_error_one_norm<Scalar>(g);
 
-        trial_x = x + α_max * step.p_x;
+        manifold.retract(x, α_max, step.p_x, trial_x);
 
         trial_f = matrices.f(trial_x);
 

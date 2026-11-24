@@ -38,6 +38,7 @@
 #include "sleipnir/optimization/solver/sqp_matrix_callbacks.hpp"
 #include "sleipnir/optimization/solver/util/bounds.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
+#include "sleipnir/optimization/solver/util/product_manifold.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
 #include "sleipnir/util/empty.hpp"
 #include "sleipnir/util/print.hpp"
@@ -84,6 +85,7 @@ class Problem {
   /// @return A decision variable in the optimization problem.
   [[nodiscard]]
   Real<Scalar> real_decision_variable() {
+    m_manifold.append_euclidean(1);
     m_decision_variables.emplace_back();
     return m_decision_variables.back();
   }
@@ -110,18 +112,8 @@ class Problem {
   /// @return A matrix of decision variables in the optimization problem.
   [[nodiscard]]
   RealMatrix<Scalar> real_decision_variable(int rows, int cols) {
-    m_decision_variables.reserve(m_decision_variables.size() + rows * cols);
-
-    RealMatrix<Scalar> vars{detail::empty, rows, cols};
-
-    for (int row = 0; row < rows; ++row) {
-      for (int col = 0; col < cols; ++col) {
-        m_decision_variables.emplace_back();
-        vars[row, col] = m_decision_variables.back();
-      }
-    }
-
-    return vars;
+    m_manifold.append_euclidean(rows * cols);
+    return create_decision_variables(rows, cols);
   }
 
   /// Creates a parameter in the optimization problem.
@@ -422,6 +414,15 @@ class Problem {
       print_problem_analysis();
     }
 
+    // Create the initial value column vector
+    DenseVector x{m_decision_variables.size()};
+    for (size_t i = 0; i < m_decision_variables.size(); ++i) {
+      x[i] = m_decision_variables[i].value();
+    }
+
+    // Move the initial guess onto the manifold
+    m_manifold.project(x);
+
     // If the problem is empty or constant, there's nothing to do
     if (cost_function_type() <= ExpressionType::PARAMETER &&
         equality_constraint_type() <= ExpressionType::PARAMETER &&
@@ -429,35 +430,31 @@ class Problem {
       if (options.diagnostics) {
         slp::println("\nInvoking no-op solver\n");
       }
-      return ExitStatus::SUCCESS;
-    }
 
-    // Create the initial value column vector
-    DenseVector x{m_decision_variables.size()};
-    for (size_t i = 0; i < m_decision_variables.size(); ++i) {
-      x[i] = m_decision_variables[i].value();
+      RealVector<Scalar>{m_decision_variables}.set_value(x);
+      return ExitStatus::SUCCESS;
     }
 
     // Solve the optimization problem
     ExitStatus status;
-    if (m_equality_constraints.empty() && m_inequality_constraints.empty()) {
-      if (options.diagnostics) {
-        slp::println("\nInvoking Newton solver\n");
-      }
-
-      status = solve_newton(options, spy, x);
-    } else if (m_inequality_constraints.empty()) {
-      if (options.diagnostics) {
-        slp::println("\nInvoking SQP solver\n");
-      }
-
-      status = solve_sqp(options, spy, x);
-    } else {
+    if (!m_inequality_constraints.empty()) {
       if (options.diagnostics) {
         slp::println("\nInvoking IPM solver\n");
       }
 
       status = solve_ipm(options, spy, x);
+    } else if (m_equality_constraints.empty()) {
+      if (options.diagnostics) {
+        slp::println("\nInvoking Newton solver\n");
+      }
+
+      status = solve_newton(options, spy, x);
+    } else {
+      if (options.diagnostics) {
+        slp::println("\nInvoking SQP solver\n");
+      }
+
+      status = solve_sqp(options, spy, x);
     }
 
     if (options.diagnostics) {
@@ -528,6 +525,9 @@ class Problem {
   // expression tree
   gch::small_vector<Real<Scalar>> m_decision_variables;
 
+  // The manifold the decision variables lie on
+  ProductManifold<Scalar> m_manifold;
+
   // The cost function: f(x)
   std::optional<Real<Scalar>> m_f;
 
@@ -545,6 +545,23 @@ class Problem {
       std::function<ControlFlow(const IterationInfo<Scalar>& info)>>
       m_persistent_iteration_callbacks;
 
+  // Appends a matrix of decision variables without recording which manifold
+  // they lie on
+  RealMatrix<Scalar> create_decision_variables(int rows, int cols) {
+    m_decision_variables.reserve(m_decision_variables.size() + rows * cols);
+
+    RealMatrix<Scalar> vars{detail::empty, rows, cols};
+
+    for (int row = 0; row < rows; ++row) {
+      for (int col = 0; col < cols; ++col) {
+        m_decision_variables.emplace_back();
+        vars[row, col] = m_decision_variables.back();
+      }
+    }
+
+    return vars;
+  }
+
   ExitStatus solve_newton(const Options<Scalar>& options,
                           [[maybe_unused]] bool spy, DenseVector& x) {
     using SparseMatrix = Eigen::SparseMatrix<Scalar>;
@@ -555,8 +572,6 @@ class Problem {
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
-
-    int num_decision_variables = m_decision_variables.size();
 
     gch::small_vector<
         std::function<ControlFlow(const IterationInfo<Scalar>& info)>>
@@ -607,7 +622,7 @@ class Problem {
     const ProblemScaling<Scalar> scaling{g.value()};
 
     NewtonMatrixCallbacks<Scalar> matrix_callbacks{
-        num_decision_variables,
+        m_manifold,
         [&](const DenseVector& x) -> Scalar {
           x_ad.set_value(x);
           return scaling.f * f.value();
@@ -637,7 +652,6 @@ class Problem {
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
 
-    int num_decision_variables = m_decision_variables.size();
     int num_equality_constraints = m_equality_constraints.size();
 
     gch::small_vector<
@@ -710,7 +724,7 @@ class Problem {
     const ProblemScaling<Scalar> scaling{g.value(), A_e.value()};
 
     SQPMatrixCallbacks<Scalar> matrix_callbacks{
-        num_decision_variables,
+        m_manifold,
         num_equality_constraints,
         [&](const DenseVector& x) -> Scalar {
           x_ad.set_value(x);
@@ -755,7 +769,6 @@ class Problem {
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
 
-    int num_decision_variables = m_decision_variables.size();
     int num_equality_constraints = m_equality_constraints.size();
     int num_inequality_constraints = m_inequality_constraints.size();
 
@@ -836,7 +849,7 @@ class Problem {
 
     const auto [bound_constraint_mask, bounds, conflicting_bound_indices] =
         get_bounds<Scalar>(m_decision_variables, m_inequality_constraints,
-                           A_i.value());
+                           A_i.value(), m_manifold.blocks());
     if (!conflicting_bound_indices.empty()) {
       if (options.diagnostics) {
         print_bound_constraint_global_infeasibility_error(
@@ -856,7 +869,7 @@ class Problem {
     const ProblemScaling<Scalar> scaling{g.value(), A_e.value(), A_i.value()};
 
     IPMMatrixCallbacks<Scalar> matrix_callbacks{
-        num_decision_variables,
+        m_manifold,
         num_equality_constraints,
         num_inequality_constraints,
         [&](const DenseVector& x) -> Scalar {

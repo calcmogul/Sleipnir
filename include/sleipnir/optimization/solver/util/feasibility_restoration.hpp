@@ -22,6 +22,7 @@
 #include "sleipnir/optimization/solver/util/append_as_triplets.hpp"
 #include "sleipnir/optimization/solver/util/iterates.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
+#include "sleipnir/optimization/solver/util/product_manifold.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
 
 namespace slp {
@@ -142,7 +143,7 @@ ExitStatus feasibility_restoration(
   auto& [x, y] = iterates;
 
   const auto& matrices = matrix_callbacks;
-  const auto& num_vars = matrices.num_decision_variables;
+  const int num_vars = matrices.manifold.ambient_dimension();
   const auto& num_eq = matrices.num_equality_constraints;
 
   constexpr Scalar ρ(1e3);
@@ -179,8 +180,12 @@ ExitStatus feasibility_restoration(
   const ProblemScaling<Scalar> fr_scaling{Scalar(1), matrices.scaling.c_e,
                                           DenseVector::Ones(2 * num_eq)};
 
+  // The decision variables are [x, pₑ, nₑ]
+  ProductManifold<Scalar> fr_manifold = matrices.manifold;
+  fr_manifold.append_euclidean(2 * num_eq);
+
   IPMMatrixCallbacks<Scalar> fr_matrix_callbacks{
-      static_cast<int>(fr_x.rows()),
+      std::move(fr_manifold),
       static_cast<int>(fr_y.rows()),
       static_cast<int>(fr_z.rows()),
       [&](const DenseVector& x_p) -> Scalar {
@@ -406,7 +411,7 @@ ExitStatus feasibility_restoration(
   auto& [x, s, y, z] = iterates;
 
   const auto& matrices = matrix_callbacks;
-  const auto& num_vars = matrices.num_decision_variables;
+  const int num_vars = matrices.manifold.ambient_dimension();
   const auto& num_eq = matrices.num_equality_constraints;
   const auto& num_ineq = matrices.num_inequality_constraints;
 
@@ -456,8 +461,12 @@ ExitStatus feasibility_restoration(
   const ProblemScaling<Scalar> fr_scaling{Scalar(1), matrices.scaling.c_e,
                                           fr_d_c_i};
 
+  // The decision variables are [x, pₑ, nₑ, pᵢ, nᵢ]
+  ProductManifold<Scalar> fr_manifold = matrices.manifold;
+  fr_manifold.append_euclidean(2 * num_eq + 2 * num_ineq);
+
   IPMMatrixCallbacks<Scalar> fr_matrix_callbacks{
-      static_cast<int>(fr_x.rows()),
+      std::move(fr_manifold),
       static_cast<int>(fr_y.rows()),
       static_cast<int>(fr_z.rows()),
       [&](const DenseVector& x_p) -> Scalar {

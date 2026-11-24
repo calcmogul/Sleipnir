@@ -8,6 +8,7 @@
 #include <Eigen/SparseCore>
 
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
+#include "sleipnir/optimization/solver/util/product_manifold.hpp"
 
 namespace slp {
 
@@ -23,8 +24,12 @@ struct IPMMatrixCallbacks {
   /// Type alias for sparse vector.
   using SparseVector = Eigen::SparseVector<Scalar>;
 
-  /// Number of decision variables.
-  int num_decision_variables = 0;
+  /// The manifold the decision variables x lie on. Its ambient dimension is
+  /// the number of decision variables.
+  ///
+  /// The other callbacks take derivatives with respect to x. The solver steps
+  /// in the manifold's tangent space and retracts the steps onto the manifold.
+  ProductManifold<Scalar> manifold{0};
 
   /// Number of equality constraints.
   int num_equality_constraints = 0;
@@ -42,7 +47,7 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
@@ -63,12 +68,12 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
   ///     <td>∇f(x)</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   /// </table>
@@ -88,7 +93,7 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
@@ -103,8 +108,8 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>∇ₓₓ²L(x, y, z)</td>
-  ///     <td>num_decision_variables</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///   </tr>
   /// </table>
   std::function<SparseMatrix(const DenseVector& x, const DenseVector& y,
@@ -123,7 +128,7 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
@@ -138,8 +143,8 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>∇ₓₓ²(−yᵀcₑ(x) − zᵀcᵢ(x))</td>
-  ///     <td>num_decision_variables</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///   </tr>
   /// </table>
   std::function<SparseMatrix(const DenseVector& x, const DenseVector& y,
@@ -156,7 +161,7 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
@@ -184,13 +189,13 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
   ///     <td>Aₑ(x)</td>
   ///     <td>num_equality_constraints</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///   </tr>
   /// </table>
   std::function<SparseMatrix(const DenseVector& x)> A_e;
@@ -205,7 +210,7 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
@@ -233,13 +238,13 @@ struct IPMMatrixCallbacks {
   ///   </tr>
   ///   <tr>
   ///     <td>x</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///     <td>1</td>
   ///   </tr>
   ///   <tr>
   ///     <td>Aᵢ(x)</td>
   ///     <td>num_inequality_constraints</td>
-  ///     <td>num_decision_variables</td>
+  ///     <td>manifold.ambient_dimension()</td>
   ///   </tr>
   /// </table>
   std::function<SparseMatrix(const DenseVector& x)> A_i;

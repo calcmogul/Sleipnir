@@ -30,6 +30,7 @@
 #include "sleipnir/optimization/solver/util/iterates.hpp"
 #include "sleipnir/optimization/solver/util/kkt_error.hpp"
 #include "sleipnir/optimization/solver/util/kkt_system.hpp"
+#include "sleipnir/optimization/solver/util/tangent_space.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
 #include "sleipnir/util/assert.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
@@ -131,8 +132,7 @@ ExitStatus sqp(
   std::optional<SQPMatrixCallbacks<Scalar>> traced_matrices;
   if (options.diagnostics) {
     traced_matrices.emplace(
-        matrix_callbacks.num_decision_variables,
-        matrix_callbacks.num_equality_constraints,
+        matrix_callbacks.manifold, matrix_callbacks.num_equality_constraints,
         traced(diagnostics[COST], matrix_callbacks.f),
         traced(diagnostics[GRADIENT], matrix_callbacks.g),
         traced(diagnostics[HESSIAN], matrix_callbacks.H),
@@ -141,10 +141,16 @@ ExitStatus sqp(
         traced(diagnostics[EQUALITY_JACOBIAN], matrix_callbacks.A_e),
         matrix_callbacks.scaling);
   }
-  const auto& matrices = traced_matrices ? *traced_matrices : matrix_callbacks;
+  const auto& ambient_matrices =
+      traced_matrices ? *traced_matrices : matrix_callbacks;
 #else
-  const auto& matrices = matrix_callbacks;
+  const auto& ambient_matrices = matrix_callbacks;
 #endif
+
+  // Take derivatives in the tangent space of the decision variables' manifold
+  TangentSpace tangent_space{ambient_matrices};
+  const auto& matrices = tangent_space.callbacks();
+  const auto& manifold = ambient_matrices.manifold;
 
   ScopedTimeTracer setup_tracer{diagnostics[SETUP]};
 
@@ -157,12 +163,12 @@ ExitStatus sqp(
   SparseMatrix H = matrices.H(x, y);
 
   // Ensure matrix callback dimensions are consistent
-  slp_assert(g.rows() == matrices.num_decision_variables);
-  slp_assert(H.rows() == matrices.num_decision_variables);
-  slp_assert(H.cols() == matrices.num_decision_variables);
+  slp_assert(g.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.rows() == matrices.manifold.ambient_dimension());
+  slp_assert(H.cols() == matrices.manifold.ambient_dimension());
   slp_assert(c_e.rows() == matrices.num_equality_constraints);
   slp_assert(A_e.rows() == matrices.num_equality_constraints);
-  slp_assert(A_e.cols() == matrices.num_decision_variables);
+  slp_assert(A_e.cols() == matrices.manifold.ambient_dimension());
 
   SQPIterates<Scalar> trial_iterates;
   auto& [trial_x, trial_y] = trial_iterates;
@@ -171,7 +177,8 @@ ExitStatus sqp(
   auto& [trial_f, trial_c_e] = trial_function_values;
 
   // Check for overconstrained problem
-  if (matrices.num_equality_constraints > matrices.num_decision_variables) {
+  if (matrices.num_equality_constraints >
+      matrices.manifold.ambient_dimension()) {
     if (options.diagnostics) {
       print_too_few_dofs_error(c_e);
     }
@@ -265,11 +272,12 @@ ExitStatus sqp(
     // α_min can be zero (e.g., when the constraint violation is zero), so also
     // end the line search when the step becomes negligible relative to the
     // iterate. This bounds the number of step size reductions.
-    const Scalar α_tiny = step.tiny_step_size(x);
+    const Scalar α_tiny =
+        step.tiny_step_size(x, tangent_space.retraction_jacobian(x));
 
     // Loop until a step is accepted
     while (1) {
-      trial_x = x + α * step.p_x;
+      manifold.retract(x, α, step.p_x, trial_x);
       trial_y = y + α * step.p_y;
 
       trial_f = matrices.f(trial_x);
@@ -341,7 +349,7 @@ ExitStatus sqp(
           c_e_soc = α_soc * c_e_soc + trial_c_e;
           soc_step = kkt_system.solve(g, A_e, y, c_e_soc);
 
-          trial_x = x + α_soc * soc_step.p_x;
+          manifold.retract(x, α_soc, soc_step.p_x, trial_x);
           trial_y = y + α_soc * soc_step.p_y;
 
           trial_f = matrices.f(trial_x);
@@ -397,7 +405,7 @@ ExitStatus sqp(
         Scalar current_kkt_error = kkt_error_one_norm<Scalar>(
             iterates, function_values, first_derivatives);
 
-        trial_x = x + α_max * step.p_x;
+        manifold.retract(x, α_max, step.p_x, trial_x);
         trial_y = y + α_max * step.p_y;
 
         trial_f = matrices.f(trial_x);
@@ -463,8 +471,7 @@ ExitStatus sqp(
           return ControlFlow::CONTINUE;
         }
 
-        DenseVector trial_x =
-            info.x.segment(0, matrices.num_decision_variables);
+        DenseVector trial_x = info.x.segment(0, x.rows());
 
         FilterEntry trial_entry{SQPFunctionValues<Scalar>{
             matrices.f(trial_x), matrices.c_e(trial_x)}};
@@ -480,7 +487,7 @@ ExitStatus sqp(
         }
       });
       auto status = feasibility_restoration<Scalar>(
-          matrices, callbacks, options, iterates, iterations);
+          ambient_matrices, callbacks, options, iterates, iterations);
 
       if (status != ExitStatus::SUCCESS) {
         // Report failure
