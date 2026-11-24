@@ -6,6 +6,12 @@ function(compiler_flags target)
             # Suppress the following warnings:
             #   * -Wpsabi (notes about a GCC 10.1 ABI change on aarch64)
             target_compile_options(${target} PRIVATE -Wno-psabi)
+        elseif(${CMAKE_CXX_COMPILER_ID} MATCHES "Clang")
+            # Suppress the following warnings:
+            #   * -Wtautological-compare (false positives from Matrix's
+            #     requires-clause after alias template deduction guides
+            #     substitute template arguments into it)
+            target_compile_options(${target} PRIVATE -Wno-tautological-compare)
         endif()
     else()
         # Suppress the following warnings:

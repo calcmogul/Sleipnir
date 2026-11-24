@@ -1,6 +1,6 @@
 # Manifold optimization
 
-Many decision variables in robotics and estimation aren't free vectors. A surface normal or a bearing has unit length. This page shows how to make them decision variables and explains the math behind each one. See [algorithms.md](algorithms.md#manifold-optimization) for how the solver handles them internally.
+Many decision variables in robotics and estimation aren't free vectors. A heading is an angle that wraps at ±π, a 3D orientation is a rotation, and a surface normal has unit length. This page shows how to make them decision variables and explains the math behind each one. See [algorithms.md](algorithms.md#manifold-optimization) for how the solver handles them internally.
 
 ## Euclidean decision variables
 
@@ -8,7 +8,9 @@ Ordinary decision variables live in Euclidean space ℝⁿ, the set of vectors w
 
 ## Why not use Euclidean decision variables?
 
-Suppose a surface normal n in ℝ³ is a decision variable. The vector has three elements, while a direction has only two degrees of freedom. Removing the extra one with the constraint nᵀn = 1 has two costs. First, the sphere's curvature only enters the Newton step through the constraint's Lagrange multiplier, so the step uses the wrong curvature until that multiplier converges. Second, each Newton step moves along the sphere's tangent plane, which leaves the sphere; the solver has to pull the iterates back with shorter steps or extra corrections.
+Suppose a robot's heading θ is a decision variable. The robot should end facing θ* = π. The constraint θ = π looks fine. However, a robot facing −π + 0.01 rad is 0.01 rad from the target but 2π − 0.01 rad from satisfying the constraint. The solver sees a large error and turns the robot almost a full revolution. The constraint sin θ = 0 has a different problem: the opposite heading θ = 0 also satisfies it.
+
+Storing the heading as a unit vector (cos θ, sin θ) avoids the wrapping. However, the vector has two elements, while a heading has only one degree of freedom. Removing the extra one with the constraint cos²θ + sin²θ = 1 has two costs. First, the circle's curvature only enters the Newton step through the constraint's Lagrange multiplier, so the step uses the wrong curvature until that multiplier converges. Second, each Newton step moves along the circle's tangent line, which leaves the circle; the solver has to pull the iterates back with shorter steps or extra corrections.
 
 ## Manifolds
 
@@ -20,12 +22,12 @@ To avoid these problems, the solver can work with the set of valid values direct
 
 ℝᵏ is the simplest manifold. Its elements are coordinates for all of it, and a step p moves x to x + p. Other manifolds differ from ℝᵏ in one or both of these ways:
 
-* No single set of coordinates covers the whole manifold. Latitude and longitude fail at the poles of a sphere, where every longitude gives the same point.
+* No single set of coordinates covers the whole manifold. A heading's angle is a valid coordinate near any heading, but it jumps by 2π at ±π. Latitude and longitude fail at the poles of a sphere, where every longitude gives the same point.
 * Adding a step can leave the manifold. A unit vector plus a step generally doesn't have unit length.
 
-The unit sphere in ℝ³ has two degrees of freedom. It differs from ℝᵏ in both ways.
+The unit circle has one degree of freedom, the unit sphere in ℝ³ has two, and 3D rotations have three. They differ from ℝᵏ in both ways.
 
-Sleipnir stores each manifold decision variable as a point in ℝⁿ, like a unit normal in ℝ³. The solver only takes steps along the manifold's k degrees of freedom, like the two directions the normal can tilt. After each step, it maps the result back onto the manifold. Every iterate is valid, and no constraint is needed to keep it there.
+Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos θ, sin θ) in ℝ². The solver only takes steps along the manifold's k degrees of freedom, like the angle the robot turns. After each step, it maps the result back onto the manifold. Every iterate is valid, and no constraint is needed to keep it there.
 
 ## Manifold decision variables
 
@@ -34,14 +36,18 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like a uni
 | `problem.translation2_decision_variable()`    | `Translation2` | 2D translations, ℝ²        | zero               |
 | `problem.translation3_decision_variable()`    | `Translation3` | 3D translations, ℝ³        | zero               |
 | `problem.unit_vector_decision_variable(rows)` | `UnitVector`   | unit vectors, Sⁿ⁻¹         | e₁ = [1, 0, …, 0]ᵀ |
+| `problem.rotation2_decision_variable()`       | `Rotation2`    | 2D rotations, SO(2)        | identity           |
+| `problem.rotation3_decision_variable()`       | `Rotation3`    | 3D rotations, SO(3)        | identity           |
 
-`value()` and `set_value()` use the forms below. `set_value()` normalizes unit vectors.
+`value()` and `set_value()` use the forms below. `set_value()` normalizes unit vectors and quaternions.
 
 | Type            | Value                                                  |
 |-----------------|--------------------------------------------------------|
 | `UnitVector`    | unit vector                                            |
+| `Rotation2`     | angle in radians, in (−π, π]                           |
+| `Rotation3`     | unit quaternion (w, x, y, z)                           |
 
-Each decision variable has a parameter counterpart with the same initial value, like `problem.unit_vector_parameter(rows)`. Parameters hold known values that change between solves.
+Each decision variable has a parameter counterpart with the same initial value, like `problem.rotation2_parameter()`. Parameters hold known values that change between solves.
 
 ## Translations
 
@@ -50,6 +56,97 @@ A translation is a point in ℝ² or ℝ³. Translations are Euclidean, so the s
 ### Comparing translations
 
 For a position within tol of a target, constrain `t.squared_distance(target) <= tol²`. The distance itself is cone-shaped at zero and has no derivative there, so the constraint compares squares.
+
+## 2D rotations
+
+### Rotations as unit complex numbers
+
+A 2D rotation by θ is stored as the unit complex number z = cos θ + i sin θ. Multiplying a point p = x + iy by z rotates it by θ. Multiplying two rotations adds their angles: e^(iθ₁)e^(iθ₂) = e^(i(θ₁ + θ₂)). The inverse of z is its conjugate cos θ − i sin θ, the rotation by −θ.
+
+The unit complex numbers form a circle in the plane, so a rotation has one degree of freedom. The solver steps it by an angle p, moving z to
+
+```
+  z exp(ip)
+```
+
+That's z rotated by p more radians. It stays exactly on the circle, and there's no angle to wrap.
+
+### Comparing rotations
+
+The relative rotation z₂⁻¹z₁ takes z₂ to z₁. Its angle in (−π, π] is the logarithm of the relative rotation, the inverse of exp(iθ). The angle is zero only when the rotations are equal. It only wraps when they're opposite.
+
+`==` between two rotations constrains that angle to zero. That's one equation for one degree of freedom, and it has none of the problems from the first section. Even from the opposite heading, the angle picks a direction. The solver then converges in one iteration.
+
+For a heading within ±tol of a target, bound the relative angle. Ranges that cross ±π work, because the relative angle only wraps opposite the target.
+
+<div class="lang-cpp">
+
+```cpp
+problem.subject_to(slp::bounds(-tol, z.relative_to(target).angle(), tol));
+```
+
+</div>
+<div class="lang-py">
+
+```py
+from sleipnir.optimization import bounds
+
+problem.subject_to(bounds(-tol, z.relative_to(target).angle(), tol))
+```
+
+</div>
+
+A heading range [θ_min, θ_max] is the target (θ_min + θ_max)/2 with the tolerance (θ_max − θ_min)/2.
+
+## 3D rotations
+
+### Rotation vectors and quaternions
+
+A 3D rotation turns by some angle around some axis. A *rotation vector* φ stores both: its direction is the axis, and its length is the angle. Rotation vectors are the 3D analog of a 2D angle. They're the three degrees of freedom the solver steps along.
+
+Composing rotation vectors isn't as simple as adding angles. Rotations are therefore stored as unit quaternions q = (w, x, y, z), the 3D analog of unit complex numbers. The quaternion exponential is
+
+```
+  exp(φ) = (cos‖φ‖, sin‖φ‖ φ/‖φ‖)
+```
+
+The rotation by φ is the quaternion exp(φ/2). The angle is halved because q and −q are the same rotation. A full turn therefore only goes halfway around the quaternions. Quaternion multiplication composes rotations. The solver steps a rotation by a rotation vector p in the body frame. The step moves q to q exp(p/2).
+
+`Rotation3(rvec)` is exp(rvec/2). It accepts constants or autodiff variables. Its inverse is `to_vector()`. It returns a rotation vector with an angle in [0, π]. `Rotation3` composes like `Rotation2`.
+
+<div class="lang-cpp">
+
+A constant `Rotation3` is constructed from an `Eigen::Quaternion`, and `value()` returns one.
+
+</div>
+<div class="lang-py">
+
+`Rotation3(w, x, y, z)` constructs a rotation from a quaternion, and `value()` returns [w, x, y, z].
+
+</div>
+
+### Comparing rotations
+
+`==` between two 3D rotations constrains the rotation vector of their relative rotation to zero. That's three equations for three degrees of freedom. For a rotation within an angle tol of a target, bound the squared length of the relative rotation vector.
+
+<div class="lang-cpp">
+
+```cpp
+auto e = q.relative_to(target).to_vector();
+problem.subject_to(e.T() * e <= tol * tol);
+```
+
+</div>
+<div class="lang-py">
+
+```py
+e = q.relative_to(target).to_vector()
+problem.subject_to(e.T @ e <= tol**2)
+```
+
+</div>
+
+Like a distance, the angle ‖e‖ is cone-shaped at zero, so the constraint compares squares.
 
 ## Unit vectors
 
@@ -80,12 +177,15 @@ problem.subject_to(n.dot(RealMatrix(d)) >= math.cos(tol))
 
 ## What the solver sees
 
-Each iteration, the solver builds the Newton step in the *tangent space*. The tangent space holds the k step directions of each manifold variable at its current value, like the n − 1 directions a unit vector in ℝⁿ can tilt. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
+Each iteration, the solver builds the Newton step in the *tangent space*. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
 
 The manifold curves, so the map from a step back to the manifold is nonlinear. Its curvature adds a term to the Hessian that Euclidean variables don't have. Leaving the term out would slow convergence near the solution. [algorithms.md](algorithms.md#manifold-optimization) derives the step and the curvature term for each manifold.
 
 ### Iteration callbacks
 
-`IterationInfo`'s `x` contains the decision variables' values, with each manifold variable's components in order.
+`IterationInfo`'s `x` contains the decision variables' values, with each manifold variable's components in order:
+
+* a `Rotation2`'s cos θ and sin θ
+* a `Rotation3`'s w, x, y, and z
 
 The gradient, Hessian, and Jacobians are with respect to the tangent space. The tangent space has one dimension per degree of freedom. When the problem has manifold variables, these matrices have fewer columns than `x` has rows.

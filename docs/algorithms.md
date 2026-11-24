@@ -440,9 +440,11 @@ The algorithm is described in more detail in section 3.8 of [^2].
 
 Decision variables created with the following functions lie on a manifold M embedded in ℝⁿ.
 
-| Function                                    | Manifold                    |
-| ------------------------------------------- | --------------------------- |
-| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ |
+| Function                                    | Manifold                       |
+| ------------------------------------------- | ------------------------------ |
+| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ    |
+| `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers |
+| `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
 
 ### Retractions
 
@@ -480,11 +482,41 @@ where B is an orthonormal basis for the sphere's tangent space at x, computed fr
 
 so ∇²ₚₚRᵢ = −xᵢI, and the curvature correction is −(xᵀ∇ₓL)I.
 
-### Constraints on manifold variables
-
-`operator==` on `UnitVector` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+#### SO(2)
 
 ```
+  R_z(p) = z exp(ip)
+```
+
+where z = cos θ + i sin θ, p is an angle in radians, and exp(ip) is the group exponential of p. Its second-order expansion is
+
+```
+  R_z(p) = z + izp − zp²/2 + O(p³)
+```
+
+so with x = z, ∇²ₚₚRᵢ = −xᵢ, and the curvature correction is −xᵀ∇ₓL.
+
+#### SO(3)
+
+```
+  R_q(p) = q exp(p/2)
+```
+
+where p is a rotation vector in the body frame, exp(φ) = [cos‖φ‖, sin‖φ‖ φ/‖φ‖] in (w, x, y, z) order, and exp(p/2) is the group exponential of p as a unit quaternion. Its second-order expansion is
+
+```
+  R_q(p) = q + Jp − q‖p‖²/8 + O(‖p‖³)
+```
+
+so with x = q, ∇²ₚₚRᵢ = −xᵢI/4, and the curvature correction is −(xᵀ∇ₓL)I/4.
+
+### Constraints on manifold variables
+
+`operator==` on `UnitVector`, `Rotation2`, and `Rotation3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+
+```
+  Rotation2:  angle(z₂⁻¹ z₁) = 0                   (1 equation)
+  Rotation3:  rotation vector of q₂⁻¹ q₁ = 0       (3 equations)
   UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
 ```
 
