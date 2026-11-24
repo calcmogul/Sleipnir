@@ -15,6 +15,8 @@
 #include <utility>
 
 #include <sleipnir/autodiff/matrix.hpp>
+#include <sleipnir/autodiff/pose2.hpp>
+#include <sleipnir/autodiff/pose3.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
@@ -165,6 +167,10 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
   cls.def("rotation3_decision_variable",
           &Problem<double>::rotation3_decision_variable,
           DOC(slp, Problem, rotation3_decision_variable));
+  cls.def("pose2_decision_variable", &Problem<double>::pose2_decision_variable,
+          DOC(slp, Problem, pose2_decision_variable));
+  cls.def("pose3_decision_variable", &Problem<double>::pose3_decision_variable,
+          DOC(slp, Problem, pose3_decision_variable));
   cls.def("real_parameter",
           nb::overload_cast<>(&Problem<double>::real_parameter),
           DOC(slp, Problem, real_parameter));
@@ -187,6 +193,10 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
           DOC(slp, Problem, rotation2_parameter));
   cls.def("rotation3_parameter", &Problem<double>::rotation3_parameter,
           DOC(slp, Problem, rotation3_parameter));
+  cls.def("pose2_parameter", &Problem<double>::pose2_parameter,
+          DOC(slp, Problem, pose2_parameter));
+  cls.def("pose3_parameter", &Problem<double>::pose3_parameter,
+          DOC(slp, Problem, pose3_parameter));
   for_each_type<RealScalar, const Real<double>&, const RealMatrix<double>&>(
       [&]<typename T> {
         cls.def(

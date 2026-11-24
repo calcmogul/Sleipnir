@@ -11,10 +11,14 @@
 #include <sleipnir/autodiff/expression_type.hpp>
 #include <sleipnir/autodiff/gradient.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
+#include <sleipnir/autodiff/pose2.hpp>
+#include <sleipnir/autodiff/pose3.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
+#include <sleipnir/autodiff/twist2.hpp>
+#include <sleipnir/autodiff/twist3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/ocp.hpp>
 #include <sleipnir/optimization/ocp/dynamics_type.hpp>
@@ -62,6 +66,10 @@ NB_MODULE(_sleipnir, m) {
                                           DOC(slp, Rotation2)};
   nb::class_<Rotation3<double>> rotation3{autodiff, "Rotation3",
                                           DOC(slp, Rotation3)};
+  nb::class_<Pose2<double>> pose2{autodiff, "Pose2", DOC(slp, Pose2)};
+  nb::class_<Pose3<double>> pose3{autodiff, "Pose3", DOC(slp, Pose3)};
+  nb::class_<Twist2<double>> twist2{autodiff, "Twist2", DOC(slp, Twist2)};
+  nb::class_<Twist3<double>> twist3{autodiff, "Twist3", DOC(slp, Twist3)};
 
   nb::class_<Gradient<double>> gradient{autodiff, "Gradient",
                                         DOC(slp, Gradient)};
@@ -122,6 +130,10 @@ NB_MODULE(_sleipnir, m) {
   bind_unit_vector(autodiff, unit_vector);
   bind_rotation2(rotation2);
   bind_rotation3(rotation3);
+  bind_pose2(pose2);
+  bind_pose3(pose3);
+  bind_twist2(twist2);
+  bind_twist3(twist3);
 
   // Implicit conversions
   real_matrix.def(nb::init_implicit<Submatrix<RealMatrix<double>>>());

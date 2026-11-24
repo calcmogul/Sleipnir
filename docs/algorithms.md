@@ -445,6 +445,8 @@ Decision variables created with the following functions lie on a manifold M embe
 | `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ    |
 | `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers |
 | `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
+| `Problem::pose2_decision_variable()`        | SE(2), as ℝ² × SO(2)           |
+| `Problem::pose3_decision_variable()`        | SE(3), as ℝ³ × SO(3)           |
 
 ### Retractions
 
@@ -540,17 +542,44 @@ R_q(p) = y gives exp(p/2) = q⁻¹y = r. Choosing the sign of r so r_w ≥ 0, wi
 
 which is the geodesic distance 2θ times the unit rotation axis. 2θ/n is evaluated as 2/r_w (1 − n²/(3r_w²)) when n⁴/(5r_w⁴) < ε.
 
+#### SE(2) and SE(3)
+
+Poses use the product retraction (t + pₜ, R_r(p_r)), where t is the translation, r is the rotation (z for SE(2) and q for SE(3)), and pₜ and p_r are the translation and rotation parts of p. The translation is Euclidean, and the rotation uses its SO(2) or SO(3) retraction.
+
 ### Constraints on manifold variables
 
-`operator==` on `UnitVector`, `Rotation2`, and `Rotation3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+`operator==` on `UnitVector`, `Rotation2`, `Rotation3`, `Pose2`, and `Pose3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
 
 ```
   Rotation2:  angle(z₂⁻¹ z₁) = 0                   (1 equation)
   Rotation3:  rotation vector of q₂⁻¹ q₁ = 0       (3 equations)
   UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
+  Pose2/3:    translations equal, rotations equal
 ```
 
 log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b (equation (10.6) of [^3]) is undefined for exactly opposite unit vectors. B is an orthonormal basis of b's tangent space from a Householder reflection built around b's value when the constraint is created. If b is constant, B is exact. If b is a decision variable, B stays valid unless b moves to a single point more than 90° from that value.
+
+### Exponential and logarithm maps
+
+`Rotation2(angle)` and `Rotation3(rvec)` are the exponential maps of SO(2) and SO(3), and `Twist2::exp()`/`Twist3::exp()` and `Pose2::log()`/`Pose3::log()` are the exponential and logarithm maps of SE(2) and SE(3). A twist (linear part v, angular part ω) maps to the pose with rotation exp(ω) and translation Vv, where
+
+```
+  SE(2): V = [A  −B]   A = sin θ/θ, B = (1 − cos θ)/θ
+             [B   A]
+  SE(3): V = I + (1 − cos θ)/θ² Ω + (θ − sin θ)/θ³ Ω²
+```
+
+with θ = ‖ω‖ and Ω the cross product matrix of ω. See equations (132) and (76) of [^7]. The logarithm inverts V with
+
+```
+  SE(2): V⁻¹ = [ α   θ/2]   α = (θ/2) cot(θ/2)
+               [−θ/2  α ]
+  SE(3): V⁻¹ = I − Φ/2 + (1 − (θ/2) cot(θ/2))/θ² Φ²
+```
+
+which are equations (135) and (85) of [^7] with their coefficients simplified.
+
+The coefficients are 0/0 at θ = 0, and computing them through θ = √(θ²) makes their derivatives infinite there, so they're evaluated as power series in θ² for θ² < 1 and in closed form otherwise. With 11 terms, each series' truncation error is below ε.
 
 ## Works cited
 
@@ -565,3 +594,5 @@ log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b (equation (10.6
 [^5]: Obara, M., Okuno, T., and Takeda, A. "Sequential Quadratic Optimization for Nonlinear Optimization Problems on Riemannian Manifolds", 2022. [https://arxiv.org/abs/2009.07153](https://arxiv.org/abs/2009.07153)
 
 [^6]: Solà, J., Deray, J., and Atchuthan, D. "A micro Lie theory for state estimation in robotics", 2021. [https://arxiv.org/abs/1812.01537](https://arxiv.org/abs/1812.01537)
+
+[^7]: Eade, E. "Lie Groups for 2D and 3D Transformations", 2017. [https://www.ethaneade.com/lie.pdf](https://www.ethaneade.com/lie.pdf)

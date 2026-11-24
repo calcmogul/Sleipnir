@@ -10,10 +10,14 @@
 #include <sleipnir/autodiff/hessian.hpp>
 #include <sleipnir/autodiff/jacobian.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
+#include <sleipnir/autodiff/pose2.hpp>
+#include <sleipnir/autodiff/pose3.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
+#include <sleipnir/autodiff/twist2.hpp>
+#include <sleipnir/autodiff/twist3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/ocp.hpp>
 #include <sleipnir/optimization/ocp/dynamics_type.hpp>
@@ -43,6 +47,10 @@ void bind_unit_vector(nb::module_& autodiff,
                       nb::class_<UnitVector<double>>& cls);
 void bind_rotation2(nb::class_<Rotation2<double>>& cls);
 void bind_rotation3(nb::class_<Rotation3<double>>& cls);
+void bind_pose2(nb::class_<Pose2<double>>& cls);
+void bind_pose3(nb::class_<Pose3<double>>& cls);
+void bind_twist2(nb::class_<Twist2<double>>& cls);
+void bind_twist3(nb::class_<Twist3<double>>& cls);
 
 void bind_gradient(nb::class_<Gradient<double>>& cls);
 void bind_hessian(nb::class_<Hessian<double>>& cls);
