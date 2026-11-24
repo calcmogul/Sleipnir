@@ -131,8 +131,7 @@ ExitStatus sqp(
   std::optional<SQPMatrixCallbacks<Scalar>> traced_matrices;
   if (options.diagnostics) {
     traced_matrices.emplace(
-        matrix_callbacks.num_decision_variables,
-        matrix_callbacks.num_equality_constraints,
+        matrix_callbacks.manifold, matrix_callbacks.num_equality_constraints,
         traced(diagnostics[COST], matrix_callbacks.f),
         traced(diagnostics[GRADIENT], matrix_callbacks.g),
         traced(diagnostics[HESSIAN], matrix_callbacks.H),
@@ -146,6 +145,8 @@ ExitStatus sqp(
   const auto& matrices = matrix_callbacks;
 #endif
 
+  const auto& manifold = matrices.manifold;
+
   ScopedTimeTracer setup_tracer{diagnostics[SETUP]};
 
   SQPFunctionValues<Scalar> function_values{.f = matrices.f(x),
@@ -157,12 +158,12 @@ ExitStatus sqp(
   SparseMatrix H = matrices.H(x, y);
 
   // Ensure matrix callback dimensions are consistent
-  slp_assert(g.rows() == matrices.num_decision_variables);
-  slp_assert(H.rows() == matrices.num_decision_variables);
-  slp_assert(H.cols() == matrices.num_decision_variables);
+  slp_assert(g.rows() == manifold.tangent_dimension());
+  slp_assert(H.rows() == manifold.tangent_dimension());
+  slp_assert(H.cols() == manifold.tangent_dimension());
   slp_assert(c_e.rows() == matrices.num_equality_constraints);
   slp_assert(A_e.rows() == matrices.num_equality_constraints);
-  slp_assert(A_e.cols() == matrices.num_decision_variables);
+  slp_assert(A_e.cols() == manifold.tangent_dimension());
 
   SQPIterates<Scalar> trial_iterates;
   auto& [trial_x, trial_y] = trial_iterates;
@@ -171,7 +172,7 @@ ExitStatus sqp(
   auto& [trial_f, trial_c_e] = trial_function_values;
 
   // Check for overconstrained problem
-  if (matrices.num_equality_constraints > matrices.num_decision_variables) {
+  if (matrices.num_equality_constraints > manifold.tangent_dimension()) {
     if (options.diagnostics) {
       print_too_few_dofs_error(c_e);
     }
@@ -265,11 +266,14 @@ ExitStatus sqp(
     // α_min can be zero (e.g., when the constraint violation is zero), so also
     // end the line search when the step becomes negligible relative to the
     // iterate. This bounds the number of step size reductions.
-    const Scalar α_tiny = step.tiny_step_size(x);
+    auto step_is_negligible = [&](Scalar α) {
+      manifold.retract(x, α, step.p_x, trial_x);
+      return is_negligible_change(x, trial_x);
+    };
 
     // Loop until a step is accepted
     while (1) {
-      trial_x = x + α * step.p_x;
+      manifold.retract(x, α, step.p_x, trial_x);
       trial_y = y + α * step.p_y;
 
       trial_f = matrices.f(trial_x);
@@ -281,7 +285,7 @@ ExitStatus sqp(
         // Reduce step size
         α *= α_reduction_factor;
 
-        if (α < α_min || α < α_tiny) {
+        if (α < α_min || step_is_negligible(α)) {
           call_feasibility_restoration = true;
           break;
         }
@@ -341,7 +345,7 @@ ExitStatus sqp(
           c_e_soc = α_soc * c_e_soc + trial_c_e;
           soc_step = kkt_system.solve(g, A_e, y, c_e_soc);
 
-          trial_x = x + α_soc * soc_step.p_x;
+          manifold.retract(x, α_soc, soc_step.p_x, trial_x);
           trial_y = y + α_soc * soc_step.p_y;
 
           trial_f = matrices.f(trial_x);
@@ -393,11 +397,11 @@ ExitStatus sqp(
 
       // If step size hit a minimum or the step became negligible, check if the
       // KKT error was reduced. If it wasn't, invoke feasibility restoration.
-      if (α < α_min || α < α_tiny) {
+      if (α < α_min || step_is_negligible(α)) {
         Scalar current_kkt_error = kkt_error_one_norm<Scalar>(
             iterates, function_values, first_derivatives);
 
-        trial_x = x + α_max * step.p_x;
+        manifold.retract(x, α_max, step.p_x, trial_x);
         trial_y = y + α_max * step.p_y;
 
         trial_f = matrices.f(trial_x);
@@ -463,8 +467,7 @@ ExitStatus sqp(
           return ControlFlow::CONTINUE;
         }
 
-        DenseVector trial_x =
-            info.x.segment(0, matrices.num_decision_variables);
+        DenseVector trial_x = info.x.segment(0, x.rows());
 
         FilterEntry trial_entry{SQPFunctionValues<Scalar>{
             matrices.f(trial_x), matrices.c_e(trial_x)}};

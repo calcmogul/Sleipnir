@@ -77,7 +77,7 @@ ExitStatus newton(
 #ifndef SLEIPNIR_DISABLE_DIAGNOSTICS
   std::optional<NewtonMatrixCallbacks<Scalar>> traced_matrices;
   if (options.diagnostics) {
-    traced_matrices.emplace(matrix_callbacks.num_decision_variables,
+    traced_matrices.emplace(matrix_callbacks.manifold,
                             traced(diagnostics[COST], matrix_callbacks.f),
                             traced(diagnostics[GRADIENT], matrix_callbacks.g),
                             traced(diagnostics[HESSIAN], matrix_callbacks.H),
@@ -88,6 +88,8 @@ ExitStatus newton(
   const auto& matrices = matrix_callbacks;
 #endif
 
+  const auto& manifold = matrices.manifold;
+
   ScopedTimeTracer setup_tracer{diagnostics[SETUP]};
 
   Scalar f = matrices.f(x);
@@ -95,9 +97,9 @@ ExitStatus newton(
   SparseMatrix H = matrices.H(x);
 
   // Ensure matrix callback dimensions are consistent
-  slp_assert(g.rows() == matrices.num_decision_variables);
-  slp_assert(H.rows() == matrices.num_decision_variables);
-  slp_assert(H.cols() == matrices.num_decision_variables);
+  slp_assert(g.rows() == manifold.tangent_dimension());
+  slp_assert(H.rows() == manifold.tangent_dimension());
+  slp_assert(H.cols() == manifold.tangent_dimension());
 
   DenseVector trial_x;
 
@@ -172,11 +174,14 @@ ExitStatus newton(
     // α_min is zero when the search direction is a descent direction, so also
     // end the line search when the step becomes negligible relative to the
     // iterate. This bounds the number of step size reductions.
-    const Scalar α_tiny = step.tiny_step_size(x);
+    auto step_is_negligible = [&](Scalar α) {
+      manifold.retract(x, α, step.p_x, trial_x);
+      return is_negligible_change(x, trial_x);
+    };
 
     // Loop until a step is accepted
     while (1) {
-      trial_x = x + α * step.p_x;
+      manifold.retract(x, α, step.p_x, trial_x);
 
       trial_f = matrices.f(trial_x);
 
@@ -185,7 +190,7 @@ ExitStatus newton(
         // Reduce step size
         α *= α_reduction_factor;
 
-        if (α < α_min || α < α_tiny) {
+        if (α < α_min || step_is_negligible(α)) {
           return ExitStatus::LINE_SEARCH_FAILED;
         }
         continue;
@@ -202,10 +207,10 @@ ExitStatus newton(
 
       // If step size hit a minimum or the step became negligible, check if the
       // KKT error was reduced. If it wasn't, report line search failure.
-      if (α < α_min || α < α_tiny) {
+      if (α < α_min || step_is_negligible(α)) {
         Scalar current_kkt_error = kkt_error_one_norm<Scalar>(g);
 
-        trial_x = x + α_max * step.p_x;
+        manifold.retract(x, α_max, step.p_x, trial_x);
 
         trial_f = matrices.f(trial_x);
 

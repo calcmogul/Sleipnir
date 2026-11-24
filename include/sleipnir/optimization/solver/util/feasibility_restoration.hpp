@@ -22,6 +22,7 @@
 #include "sleipnir/optimization/solver/util/append_as_triplets.hpp"
 #include "sleipnir/optimization/solver/util/iterates.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
+#include "sleipnir/optimization/solver/util/product_manifold.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
 
 namespace slp {
@@ -118,7 +119,7 @@ ExitStatus feasibility_restoration(
     int& iterations) {
   // Feasibility restoration
   //
-  //        min  ρ Σ (pₑ + nₑ) + ζ/2 (x - xᵣ)ᵀDᵣ(x - xᵣ)
+  //        min  ρ Σ (pₑ + nₑ) + ζ/2 logₓ(xᵣ)ᵀDᵣlogₓ(xᵣ)
   //         x
   //       pₑ,nₑ
   //
@@ -127,10 +128,14 @@ ExitStatus feasibility_restoration(
   //        nₑ ≥ 0
   //
   // where ρ = 1000, ζ = √μ where μ is the barrier parameter, xᵣ is original
-  // iterate before feasibility restoration, and Dᵣ is a scaling matrix defined
-  // by
+  // iterate before feasibility restoration, logₓ(xᵣ) is the Riemannian
+  // logarithm of xᵣ in the tangent coordinates at x (xᵣ − x for Euclidean
+  // decision variables), and Dᵣ is a diagonal scaling matrix with entries
   //
-  //   Dᵣ = diag(min(1, 1/xᵣ[i]²) for i in x.rows())
+  //   min(1, 1/xᵣ[i]²)
+  //
+  // for Euclidean decision variables and 1 for tangent coordinates of nonlinear
+  // manifolds.
 
   using DenseVector = Eigen::VectorX<Scalar>;
   using DiagonalMatrix = Eigen::DiagonalMatrix<Scalar, Eigen::Dynamic>;
@@ -142,8 +147,13 @@ ExitStatus feasibility_restoration(
   auto& [x, y] = iterates;
 
   const auto& matrices = matrix_callbacks;
-  const auto& num_vars = matrices.num_decision_variables;
+  const int num_vars = matrices.manifold.ambient_dimension();
+
+  // The matrix callbacks take derivatives with respect to the tangent
+  // coordinates
+  const int num_cols = matrices.manifold.tangent_dimension();
   const auto& num_eq = matrices.num_equality_constraints;
+  const int fr_cols = num_cols + 2 * num_eq;
 
   constexpr Scalar ρ(1e3);
   const Scalar μ = options.tolerance / Scalar(10);
@@ -156,9 +166,16 @@ ExitStatus feasibility_restoration(
   const auto& x_r = x;
   const auto [p_e_0, n_e_0] = compute_p_n(c_e, ρ, fr_μ);
 
-  // Dᵣ = diag(min(1, 1/xᵣ[i]²) for i in x.rows())
-  const DiagonalMatrix D_r =
-      x.cwiseSquare().cwiseInverse().cwiseMin(Scalar(1)).asDiagonal();
+  // Dᵣ = diag(min(1, 1/xᵣ[i]²)) for Euclidean decision variables, in their
+  // tangent coordinates. Points on nonlinear manifolds have coordinates of at
+  // most 1, so their tangent coordinates are unscaled.
+  const DenseVector d_r = x.cwiseSquare().cwiseInverse().cwiseMin(Scalar(1));
+  DenseVector d_r_tangent = DenseVector::Ones(num_cols);
+  for (const auto& run : matrices.manifold.euclidean_runs()) {
+    d_r_tangent.segment(run.tangent_offset, run.size) =
+        d_r.segment(run.ambient_offset, run.size);
+  }
+  const DiagonalMatrix D_r = d_r_tangent.asDiagonal();
 
   DenseVector fr_x{num_vars + 2 * num_eq};
   fr_x << x, p_e_0, n_e_0;
@@ -179,8 +196,12 @@ ExitStatus feasibility_restoration(
   const ProblemScaling<Scalar> fr_scaling{Scalar(1), matrices.scaling.c_e,
                                           DenseVector::Ones(2 * num_eq)};
 
+  // The decision variables are [x, pₑ, nₑ]
+  ProductManifold<Scalar> fr_manifold = matrices.manifold;
+  fr_manifold.append_euclidean(2 * num_eq);
+
   IPMMatrixCallbacks<Scalar> fr_matrix_callbacks{
-      static_cast<int>(fr_x.rows()),
+      std::move(fr_manifold),
       static_cast<int>(fr_y.rows()),
       static_cast<int>(fr_z.rows()),
       [&](const DenseVector& x_p) -> Scalar {
@@ -188,23 +209,22 @@ ExitStatus feasibility_restoration(
 
         // Cost function
         //
-        //   ρ Σ (pₑ + nₑ) + ζ/2 (x - xᵣ)ᵀDᵣ(x - xᵣ)
-
-        auto diff = x - x_r;
+        //   ρ Σ (pₑ + nₑ) + ζ/2 logₓ(xᵣ)ᵀDᵣlogₓ(xᵣ)
+        DenseVector log_x_r = matrices.manifold.log(x, x_r);
         return ρ * x_p.segment(num_vars, 2 * num_eq).array().sum() +
-               ζ / Scalar(2) * diff.transpose() * D_r * diff;
+               ζ / Scalar(2) * log_x_r.transpose() * D_r * log_x_r;
       },
       [&](const DenseVector& x_p) -> SparseVector {
         auto x = x_p.segment(0, num_vars);
 
         // Cost function gradient
         //
-        //   [ζDᵣ(x − xᵣ)]
-        //   [     ρ     ]
-        //   [     ρ     ]
-        DenseVector g{x_p.rows()};
-        g.segment(0, num_vars) = ζ * D_r * (x - x_r);
-        g.segment(num_vars, 2 * num_eq).setConstant(ρ);
+        //   [−ζDᵣlogₓ(xᵣ)]
+        //   [     ρ      ]
+        //   [     ρ      ]
+        DenseVector g{num_cols + 2 * num_eq};
+        g.segment(0, num_cols) = -ζ * D_r * matrices.manifold.log(x, x_r);
+        g.segment(num_cols, 2 * num_eq).setConstant(ρ);
         return g.sparseView();
       },
       [&](const DenseVector& x_p, const DenseVector& y_p,
@@ -220,14 +240,14 @@ ExitStatus feasibility_restoration(
         gch::small_vector<Eigen::Triplet<Scalar>> triplets;
         triplets.reserve(x_p.rows());
         append_as_triplets(triplets, 0, 0, {SparseMatrix{ζ * D_r}});
-        SparseMatrix d2f_dx2{x_p.rows(), x_p.rows()};
+        SparseMatrix d2f_dx2{fr_cols, fr_cols};
         d2f_dx2.setFromSortedTriplets(triplets.begin(), triplets.end());
 
         // Constraint part of original problem's Lagrangian Hessian
         //
         //   −∇ₓₓ²yᵀcₑ(x)
         auto H_c = matrices.H_c(x, y);
-        H_c.conservativeResize(x_p.rows(), x_p.rows());
+        H_c.conservativeResize(fr_cols, fr_cols);
 
         // Lagrangian Hessian
         //
@@ -236,9 +256,10 @@ ExitStatus feasibility_restoration(
         //   [ 0   0  0]
         return d2f_dx2 + H_c;
       },
-      [&](const DenseVector& x_p, [[maybe_unused]] const DenseVector& y_p,
+      [&]([[maybe_unused]] const DenseVector& x_p,
+          [[maybe_unused]] const DenseVector& y_p,
           [[maybe_unused]] const DenseVector& z_p) -> SparseMatrix {
-        return SparseMatrix{x_p.rows(), x_p.rows()};
+        return SparseMatrix{fr_cols, fr_cols};
       },
       [&](const DenseVector& x_p) -> DenseVector {
         auto x = x_p.segment(0, num_vars);
@@ -264,13 +285,13 @@ ExitStatus feasibility_restoration(
 
         append_as_triplets(triplets, 0, 0, {A_e});
         append_diagonal_as_triplets(
-            triplets, 0, num_vars,
+            triplets, 0, num_cols,
             DenseVector::Constant(num_eq, Scalar(-1)).eval());
         append_diagonal_as_triplets(
-            triplets, 0, num_vars + num_eq,
+            triplets, 0, num_cols + num_eq,
             DenseVector::Constant(num_eq, Scalar(1)).eval());
 
-        SparseMatrix A_e_p{A_e.rows(), x_p.rows()};
+        SparseMatrix A_e_p{A_e.rows(), fr_cols};
         A_e_p.setFromSortedTriplets(triplets.begin(), triplets.end());
         return A_e_p;
       },
@@ -281,7 +302,7 @@ ExitStatus feasibility_restoration(
         //   nₑ ≥ 0
         return x_p.segment(num_vars, 2 * num_eq);
       },
-      [&](const DenseVector& x_p) -> SparseMatrix {
+      [&]([[maybe_unused]] const DenseVector& x_p) -> SparseMatrix {
         // Inequality constraint Jacobian
         //
         //   [0  I  0]
@@ -291,10 +312,10 @@ ExitStatus feasibility_restoration(
         triplets.reserve(2 * num_eq);
 
         append_diagonal_as_triplets(
-            triplets, 0, num_vars,
+            triplets, 0, num_cols,
             DenseVector::Constant(2 * num_eq, Scalar(1)).eval());
 
-        SparseMatrix A_i_p{2 * num_eq, x_p.rows()};
+        SparseMatrix A_i_p{2 * num_eq, fr_cols};
         A_i_p.setFromSortedTriplets(triplets.begin(), triplets.end());
         return A_i_p;
       },
@@ -378,7 +399,7 @@ ExitStatus feasibility_restoration(
     IPMIterates<Scalar>& iterates, Scalar μ, int& iterations) {
   // Feasibility restoration
   //
-  //        min  ρ Σ (pₑ + nₑ + pᵢ + nᵢ) + ζ/2 (x - xᵣ)ᵀDᵣ(x - xᵣ)
+  //        min  ρ Σ (pₑ + nₑ + pᵢ + nᵢ) + ζ/2 logₓ(xᵣ)ᵀDᵣlogₓ(xᵣ)
   //         x
   //       pₑ,nₑ
   //       pᵢ,nᵢ
@@ -391,10 +412,14 @@ ExitStatus feasibility_restoration(
   //        nᵢ ≥ 0
   //
   // where ρ = 1000, ζ = √μ where μ is the barrier parameter, xᵣ is original
-  // iterate before feasibility restoration, and Dᵣ is a scaling matrix defined
-  // by
+  // iterate before feasibility restoration, logₓ(xᵣ) is the Riemannian
+  // logarithm of xᵣ in the tangent coordinates at x (xᵣ − x for Euclidean
+  // decision variables), and Dᵣ is a diagonal scaling matrix with entries
   //
-  //   Dᵣ = diag(min(1, 1/xᵣ[i]²) for i in x.rows())
+  //   min(1, 1/xᵣ[i]²)
+  //
+  // for Euclidean decision variables and 1 for tangent coordinates of nonlinear
+  // manifolds.
 
   using DenseVector = Eigen::VectorX<Scalar>;
   using DiagonalMatrix = Eigen::DiagonalMatrix<Scalar, Eigen::Dynamic>;
@@ -406,9 +431,14 @@ ExitStatus feasibility_restoration(
   auto& [x, s, y, z] = iterates;
 
   const auto& matrices = matrix_callbacks;
-  const auto& num_vars = matrices.num_decision_variables;
+  const int num_vars = matrices.manifold.ambient_dimension();
+
+  // The matrix callbacks take derivatives with respect to the tangent
+  // coordinates
+  const int num_cols = matrices.manifold.tangent_dimension();
   const auto& num_eq = matrices.num_equality_constraints;
   const auto& num_ineq = matrices.num_inequality_constraints;
+  const int fr_cols = num_cols + 2 * num_eq + 2 * num_ineq;
 
   constexpr Scalar ρ(1e3);
 
@@ -423,9 +453,16 @@ ExitStatus feasibility_restoration(
   const auto [p_e_0, n_e_0] = compute_p_n(c_e, ρ, fr_μ);
   const auto [p_i_0, n_i_0] = compute_p_n((c_i - s).eval(), ρ, fr_μ);
 
-  // Dᵣ = diag(min(1, 1/xᵣ[i]²) for i in x.rows())
-  const DiagonalMatrix D_r =
-      x.cwiseSquare().cwiseInverse().cwiseMin(Scalar(1)).asDiagonal();
+  // Dᵣ = diag(min(1, 1/xᵣ[i]²)) for Euclidean decision variables, in their
+  // tangent coordinates. Points on nonlinear manifolds have coordinates of at
+  // most 1, so their tangent coordinates are unscaled.
+  const DenseVector d_r = x.cwiseSquare().cwiseInverse().cwiseMin(Scalar(1));
+  DenseVector d_r_tangent = DenseVector::Ones(num_cols);
+  for (const auto& run : matrices.manifold.euclidean_runs()) {
+    d_r_tangent.segment(run.tangent_offset, run.size) =
+        d_r.segment(run.ambient_offset, run.size);
+  }
+  const DiagonalMatrix D_r = d_r_tangent.asDiagonal();
 
   DenseVector fr_x{num_vars + 2 * num_eq + 2 * num_ineq};
   fr_x << x, p_e_0, n_e_0, p_i_0, n_i_0;
@@ -456,8 +493,12 @@ ExitStatus feasibility_restoration(
   const ProblemScaling<Scalar> fr_scaling{Scalar(1), matrices.scaling.c_e,
                                           fr_d_c_i};
 
+  // The decision variables are [x, pₑ, nₑ, pᵢ, nᵢ]
+  ProductManifold<Scalar> fr_manifold = matrices.manifold;
+  fr_manifold.append_euclidean(2 * num_eq + 2 * num_ineq);
+
   IPMMatrixCallbacks<Scalar> fr_matrix_callbacks{
-      static_cast<int>(fr_x.rows()),
+      std::move(fr_manifold),
       static_cast<int>(fr_y.rows()),
       static_cast<int>(fr_z.rows()),
       [&](const DenseVector& x_p) -> Scalar {
@@ -465,26 +506,26 @@ ExitStatus feasibility_restoration(
 
         // Cost function
         //
-        //   ρ Σ (pₑ + nₑ + pᵢ + nᵢ) + ζ/2 (x - xᵣ)ᵀDᵣ(x - xᵣ)
-        auto diff = x - x_r;
+        //   ρ Σ (pₑ + nₑ + pᵢ + nᵢ) + ζ/2 logₓ(xᵣ)ᵀDᵣlogₓ(xᵣ)
+        DenseVector log_x_r = matrices.manifold.log(x, x_r);
         return ρ * x_p.segment(num_vars, 2 * num_eq + 2 * num_ineq)
                        .array()
                        .sum() +
-               ζ / Scalar(2) * diff.transpose() * D_r * diff;
+               ζ / Scalar(2) * log_x_r.transpose() * D_r * log_x_r;
       },
       [&](const DenseVector& x_p) -> SparseVector {
         auto x = x_p.segment(0, num_vars);
 
         // Cost function gradient
         //
-        //   [ζDᵣ(x − xᵣ)]
-        //   [     ρ     ]
-        //   [     ρ     ]
-        //   [     ρ     ]
-        //   [     ρ     ]
-        DenseVector g{x_p.rows()};
-        g.segment(0, num_vars) = ζ * D_r * (x - x_r);
-        g.segment(num_vars, 2 * num_eq + 2 * num_ineq).setConstant(ρ);
+        //   [−ζDᵣlogₓ(xᵣ)]
+        //   [     ρ      ]
+        //   [     ρ      ]
+        //   [     ρ      ]
+        //   [     ρ      ]
+        DenseVector g{num_cols + 2 * num_eq + 2 * num_ineq};
+        g.segment(0, num_cols) = -ζ * D_r * matrices.manifold.log(x, x_r);
+        g.segment(num_cols, 2 * num_eq + 2 * num_ineq).setConstant(ρ);
         return g.sparseView();
       },
       [&](const DenseVector& x_p, const DenseVector& y_p,
@@ -503,14 +544,14 @@ ExitStatus feasibility_restoration(
         gch::small_vector<Eigen::Triplet<Scalar>> triplets;
         triplets.reserve(x_p.rows());
         append_as_triplets(triplets, 0, 0, {SparseMatrix{ζ * D_r}});
-        SparseMatrix d2f_dx2{x_p.rows(), x_p.rows()};
+        SparseMatrix d2f_dx2{fr_cols, fr_cols};
         d2f_dx2.setFromSortedTriplets(triplets.begin(), triplets.end());
 
         // Constraint part of original problem's Lagrangian Hessian
         //
         //   −∇ₓₓ²yᵀcₑ(x) − ∇ₓₓ²zᵀcᵢ(x)
         auto H_c = matrices.H_c(x, y, z);
-        H_c.conservativeResize(x_p.rows(), x_p.rows());
+        H_c.conservativeResize(fr_cols, fr_cols);
 
         // Lagrangian Hessian
         //
@@ -521,9 +562,10 @@ ExitStatus feasibility_restoration(
         //   [ 0   0  0  0  0]
         return d2f_dx2 + H_c;
       },
-      [&](const DenseVector& x_p, [[maybe_unused]] const DenseVector& y_p,
+      [&]([[maybe_unused]] const DenseVector& x_p,
+          [[maybe_unused]] const DenseVector& y_p,
           [[maybe_unused]] const DenseVector& z_p) -> SparseMatrix {
-        return SparseMatrix{x_p.rows(), x_p.rows()};
+        return SparseMatrix{fr_cols, fr_cols};
       },
       [&](const DenseVector& x_p) -> DenseVector {
         auto x = x_p.segment(0, num_vars);
@@ -549,13 +591,13 @@ ExitStatus feasibility_restoration(
 
         append_as_triplets(triplets, 0, 0, {A_e});
         append_diagonal_as_triplets(
-            triplets, 0, num_vars,
+            triplets, 0, num_cols,
             DenseVector::Constant(num_eq, Scalar(-1)).eval());
         append_diagonal_as_triplets(
-            triplets, 0, num_vars + num_eq,
+            triplets, 0, num_cols + num_eq,
             DenseVector::Constant(num_eq, Scalar(1)).eval());
 
-        SparseMatrix A_e_p{A_e.rows(), x_p.rows()};
+        SparseMatrix A_e_p{A_e.rows(), fr_cols};
         A_e_p.setFromSortedTriplets(triplets.begin(), triplets.end());
         return A_e_p;
       },
@@ -598,7 +640,7 @@ ExitStatus feasibility_restoration(
 
         // Columns 1 and 2
         append_diagonal_as_triplets(
-            triplets, num_ineq, num_vars,
+            triplets, num_ineq, num_cols,
             DenseVector::Constant(2 * num_eq, Scalar(1)).eval());
 
         SparseMatrix I_ineq{
@@ -606,15 +648,15 @@ ExitStatus feasibility_restoration(
 
         // Column 3
         SparseMatrix Z_col3{2 * num_eq, num_ineq};
-        append_as_triplets(triplets, 0, num_vars + 2 * num_eq,
+        append_as_triplets(triplets, 0, num_cols + 2 * num_eq,
                            {(-I_ineq).eval(), Z_col3, I_ineq});
 
         // Column 4
         SparseMatrix Z_col4{2 * num_eq + num_ineq, num_ineq};
-        append_as_triplets(triplets, 0, num_vars + 2 * num_eq + num_ineq,
+        append_as_triplets(triplets, 0, num_cols + 2 * num_eq + num_ineq,
                            {I_ineq, Z_col4, I_ineq});
 
-        SparseMatrix A_i_p{2 * num_eq + 3 * num_ineq, x_p.rows()};
+        SparseMatrix A_i_p{2 * num_eq + 3 * num_ineq, fr_cols};
         A_i_p.setFromSortedTriplets(triplets.begin(), triplets.end());
         return A_i_p;
       },
