@@ -334,13 +334,13 @@ void bind_real_submatrix(nb::module_& autodiff,
         return "rhs"_a;
       }
     }();
-    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 9));
+    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 11));
     cls.def(nb::self < T(), rhs, DOC(slp, operator, lt));
     cls.def(nb::self <= T(), rhs, DOC(slp, operator, le));
     cls.def(nb::self > T(), rhs, DOC(slp, operator, gt));
     cls.def(nb::self >= T(), rhs, DOC(slp, operator, ge));
     if constexpr (!std::same_as<nb::detail::self_t, T>) {
-      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 9));
+      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 11));
       cls.def(T() < nb::self, "rhs"_a, DOC(slp, operator, lt));
       cls.def(T() <= nb::self, "rhs"_a, DOC(slp, operator, le));
       cls.def(T() > nb::self, "rhs"_a, DOC(slp, operator, gt));
@@ -360,7 +360,7 @@ void bind_real_submatrix(nb::module_& autodiff,
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs == rhs;
         },
-        nb::is_operator(), rhs, DOC(slp, operator, eq, 9));
+        nb::is_operator(), rhs, DOC(slp, operator, eq, 11));
     cls.def(
         "__lt__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
