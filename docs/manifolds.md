@@ -190,6 +190,47 @@ A constant `Rotation3` is constructed from an `Eigen::Quaternion`, and `value()`
 
 </div>
 
+### Example
+
+[multitag](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/multitag) finds a robot's 3D pose from a camera's view of several AprilTags. Each tag corner has a known position in the field frame. The example transforms it into the camera frame, projects it onto the image, and compares it with the observed corner.
+
+<div class="lang-cpp">
+
+```cpp
+auto field2robot = problem.pose3_decision_variable();
+auto camera2field = (field2robot * robot2camera).inverse();
+
+slp::Real J = 0.0;
+for (const auto& [field2point, observation] :
+     std::views::zip(field2points, point_observations)) {
+  auto camera2point = slp::Translation3{field2point}.transform_by(camera2field);
+  auto u = fx * camera2point.x() / camera2point.z() + cx;
+  auto v = fy * camera2point.y() / camera2point.z() + cy;
+  auto [u_observed, v_observed] = observation;
+  J +=
+      (u - u_observed) * (u - u_observed) + (v - v_observed) * (v - v_observed);
+}
+problem.minimize(J);
+```
+
+</div>
+<div class="lang-py">
+
+```py
+field2robot = problem.pose3_decision_variable()
+camera2field = (field2robot * robot2camera).inverse()
+
+J = 0
+for field2point, (u_observed, v_observed) in zip(field2points, point_observations):
+    camera2point = Translation3(field2point).transform_by(camera2field)
+    u = fx * camera2point.x() / camera2point.z() + cx
+    v = fy * camera2point.y() / camera2point.z() + cy
+    J += (u - u_observed) ** 2 + (v - v_observed) ** 2
+problem.minimize(J)
+```
+
+</div>
+
 ### Comparing rotations
 
 `==` between two 3D rotations constrains the rotation vector of their relative rotation to zero. That's three equations for three degrees of freedom. For a rotation within an angle tol of a target, bound the squared length of the relative rotation vector.
