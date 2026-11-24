@@ -25,6 +25,7 @@
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
+#include <sleipnir/autodiff/similarity2.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/problem.hpp>
 #include <sleipnir/optimization/solver/control_flow.hpp>
@@ -316,6 +317,78 @@ TEMPLATE_TEST_CASE("Problem - SE(3) point set registration",
   }
   using std::abs;
   CHECK_THAT(abs(q.dot(q_true)), WithinAbs(T(1), solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Sim(2) point set registration",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  const slp::Similarity2 similarity_true{Eigen::Vector2<T>{T(1), T(-0.5)},
+                                         T(2.8), T(2.5)};
+
+  const std::vector<Eigen::Vector2<T>> points{
+      {T(1), T(0)}, {T(0), T(2)}, {T(-1), T(-1)}, {T(2), T(1)}};
+
+  slp::Problem<T> problem;
+  auto similarity = problem.similarity2_decision_variable();
+  similarity.rotation().set_value(T(-2.8));
+
+  slp::Real cost{T(0)};
+  for (const auto& p : points) {
+    const Eigen::Vector2<T> measured = (similarity_true * p).value();
+    cost += (similarity * p - measured).squared_norm();
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 2, 2);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  CHECK_THAT(similarity.rotation().value(),
+             WithinAbs(T(2.8), solution_tolerance<T>(1)));
+  CHECK_THAT(similarity.translation()[0].value(),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+  CHECK_THAT(similarity.translation()[1].value(),
+             WithinAbs(T(-0.5), solution_tolerance<T>(1)));
+  CHECK_THAT(similarity.scale().value(),
+             WithinAbs(T(2.5), solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Sim(3) point set registration",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  const Eigen::Quaternion<T> q_true{Eigen::AngleAxis<T>{
+      T(2.5), Eigen::Vector3<T>{T(0.2), T(1), T(-0.4)}.normalized()}};
+  const Eigen::Vector3<T> t_true{T(1), T(-0.5), T(2)};
+  const T s_true(0.3);
+
+  const std::vector<Eigen::Vector3<T>> points{{T(1), T(0), T(0)},
+                                              {T(0), T(2), T(0)},
+                                              {T(0), T(0), T(-1)},
+                                              {T(1), T(1), T(1)}};
+
+  slp::Problem<T> problem;
+  auto similarity = problem.similarity3_decision_variable();
+
+  slp::Real cost{T(0)};
+  for (const auto& p : points) {
+    Eigen::Vector3<T> measured = s_true * (q_true * p) + t_true;
+    cost += (similarity * p - measured).squared_norm();
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 3, 4);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  Eigen::Vector3<T> t = similarity.translation().value();
+  Eigen::Quaternion<T> q = similarity.rotation().value();
+  for (int i = 0; i < 3; ++i) {
+    CHECK_THAT(t[i], WithinAbs(t_true[i], solution_tolerance<T>(1)));
+  }
+  using std::abs;
+  CHECK_THAT(abs(q.dot(q_true)), WithinAbs(T(1), solution_tolerance<T>(1)));
+  CHECK_THAT(similarity.scale().value(),
+             WithinAbs(s_true, solution_tolerance<T>(1)));
 }
 
 TEMPLATE_TEST_CASE("Problem - Pose estimation with inequality constraints",

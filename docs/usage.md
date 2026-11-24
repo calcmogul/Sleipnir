@@ -573,4 +573,4 @@ problem.solve()
 
 ### Manifold optimization
 
-Use manifold decision variables for unit vectors, rotations, and poses instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
+Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
