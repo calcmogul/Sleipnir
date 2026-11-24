@@ -13,6 +13,8 @@
 #include <Eigen/Core>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/real.hpp>
+#include <sleipnir/autodiff/rotation2.hpp>
+#include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 
@@ -105,6 +107,10 @@ void bind_unit_vector(nb::module_& autodiff, nb::class_<UV>& cls) {
       "cross",
       [](const UV& self, Eigen::VectorXd rhs) { return self.cross(VM(rhs)); },
       "rhs"_a, DOC(slp, UnitVector, cross));
+  cls.def("rotate_by", &UV::rotate_by<Rotation3<double>>, "q"_a,
+          DOC(slp, UnitVector, rotate_by));
+  cls.def("rotate_by", &UV::rotate_by<Rotation2<double>>, "z"_a,
+          DOC(slp, UnitVector, rotate_by, 2));
 
   cls.def("__neg__", [](const UV& self) { return -self; });
   cls.def("__pos__", [](const UV& self) { return self; });
@@ -168,12 +174,12 @@ void bind_unit_vector(nb::module_& autodiff, nb::class_<UV>& cls) {
     if constexpr (std::same_as<T, const UV&>) {
       cls.def(
           "__eq__", [](const UV& lhs, const UV& rhs) { return lhs == rhs; },
-          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 14));
+          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 16));
     } else if constexpr (std::same_as<T, Eigen::MatrixXd>) {
       cls.def(
           "__eq__",
           [](const UV& lhs, Eigen::VectorXd rhs) { return lhs == rhs; },
-          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 15));
+          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 17));
     }
     cls.def(
         "__lt__",
