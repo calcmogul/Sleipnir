@@ -13,6 +13,8 @@
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
+#include <sleipnir/autodiff/translation2.hpp>
+#include <sleipnir/autodiff/translation3.hpp>
 #include <sleipnir/optimization/ocp.hpp>
 #include <sleipnir/optimization/ocp/dynamics_type.hpp>
 #include <sleipnir/optimization/ocp/timestep_method.hpp>
@@ -53,6 +55,10 @@ NB_MODULE(_sleipnir, m) {
                                                    DOC(slp, Matrix)};
   nb::class_<Submatrix<ComplexMatrix<double>>> complex_submatrix{
       autodiff, "ComplexSubmatrix", DOC(slp, Submatrix)};
+  nb::class_<Translation2<double>> translation2{autodiff, "Translation2",
+                                                DOC(slp, Translation2)};
+  nb::class_<Translation3<double>> translation3{autodiff, "Translation3",
+                                                DOC(slp, Translation3)};
 
   nb::class_<Gradient<double>> gradient{autodiff, "Gradient",
                                         DOC(slp, Gradient)};
@@ -108,12 +114,16 @@ NB_MODULE(_sleipnir, m) {
   bind_complex(autodiff, complex);
   bind_complex_matrix(autodiff, complex_matrix);
   bind_complex_submatrix(autodiff, complex_submatrix);
+  bind_translation2(translation2);
+  bind_translation3(translation3);
 
   // Implicit conversions
   real_matrix.def(nb::init_implicit<Submatrix<RealMatrix<double>>>());
   nb::implicitly_convertible<std::complex<double>, Complex<double>>();
   nb::implicitly_convertible<Real<double>, Complex<double>>();
   complex_matrix.def(nb::init_implicit<Submatrix<ComplexMatrix<double>>>());
+  real_matrix.def(nb::init_implicit<Translation2<double>>());
+  real_matrix.def(nb::init_implicit<Translation3<double>>());
 
   bind_gradient(gradient);
   bind_hessian(hessian);

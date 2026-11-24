@@ -2257,6 +2257,62 @@ Args:
 
 )doc";
 
+constexpr char mkd_doc_slp_Problem_translation2_decision_variable[] =
+R"doc(Creates a 2D translation decision variable in the optimization
+problem.
+
+The translation is two ordinary decision variables.
+
+The translation has an initial value of zero.
+
+Returns:
+    A 2D translation of decision variables in the optimization
+    problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_translation2_parameter[] =
+R"doc(Creates a 2D translation parameter in the optimization problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+The translation has an initial value of zero.
+
+Returns:
+    A 2D translation of parameters in the optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_translation3_decision_variable[] =
+R"doc(Creates a 3D translation decision variable in the optimization
+problem.
+
+The translation is three ordinary decision variables.
+
+The translation has an initial value of zero.
+
+Returns:
+    A 3D translation of decision variables in the optimization
+    problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_translation3_parameter[] =
+R"doc(Creates a 3D translation parameter in the optimization problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+The translation has an initial value of zero.
+
+Returns:
+    A 3D translation of parameters in the optimization problem.
+
+)doc";
+
 constexpr char mkd_doc_slp_Real[] =
 R"doc(A real-valued autodiff expression.
 
@@ -3176,6 +3232,367 @@ constexpr char mkd_doc_slp_TranscriptionMethod_SINGLE_SHOOTING[] =
 R"doc(States depend explicitly as a function of all previous states and all
 previous inputs.)doc";
 
+constexpr char mkd_doc_slp_Translation2[] =
+R"doc(A 2D translation of autodiff expressions.
+
+A translation is a point or a displacement (x, y). It converts
+implicitly to a 2x1 RealVector or RealMatrix.
+
+Translations are created by Problem::translation2_decision_variable(),
+from constants, and from expressions.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Translation2_Translation2[] =
+R"doc(Constructs a translation from its components.
+
+Args:
+    x: The x component.
+    y: The y component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_Translation2_2[] =
+R"doc(Constructs a translation from a vector.
+
+Args:
+    vector: The vector (x, y). Must be 2x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_Translation2_3[] =
+R"doc(Constructs a constant translation.
+
+Args:
+    vector: The vector (x, y). Must be 2x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_cross[] =
+R"doc(Returns the 2D cross product with another translation.
+
+This is the z component of the 3D cross product of the translations
+extended with z = 0, so it's positive when the other translation is
+counterclockwise from this one.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The 2D cross product.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_distance[] =
+R"doc(Returns the distance to another translation.
+
+The distance isn't differentiable at zero. For constraints and costs
+that can reach zero distance, use squared_distance().
+
+Args:
+    other: The other translation.
+
+Returns:
+    The distance.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_dot[] =
+R"doc(Returns the dot product with another translation.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The dot product.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_m_x[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Translation2_m_y[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Translation2_norm[] =
+R"doc(Returns the norm, or distance from the origin.
+
+The norm isn't differentiable at zero. For constraints and costs that
+can reach zero norm, use squared_norm().
+
+Returns:
+    The norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_operator_slp_Matrix[] =
+R"doc(Implicit conversion to a 2x1 RealVector or RealMatrix.
+
+Template Args:
+    Cols: Number of columns at compile time: 1 or Dynamic.
+
+Returns:
+    The translation as a 2x1 column vector.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_set_value[] =
+R"doc(Sets the translation's value.
+
+This is only meaningful for translations of decision variables or
+parameters.
+
+Args:
+    value: The value.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_squared_distance[] =
+R"doc(Returns the squared distance to another translation.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The squared distance.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_squared_norm[] =
+R"doc(Returns the squared norm, or squared distance from the origin.
+
+Returns:
+    The squared norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_value[] =
+R"doc(Returns the translation's value.
+
+Returns:
+    The translation's value.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_x[] =
+R"doc(Returns the x component.
+
+Returns:
+    The x component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_x_2[] =
+R"doc(Returns the x component.
+
+Returns:
+    The x component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_y[] =
+R"doc(Returns the y component.
+
+Returns:
+    The y component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation2_y_2[] =
+R"doc(Returns the y component.
+
+Returns:
+    The y component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3[] =
+R"doc(A 3D translation of autodiff expressions.
+
+A translation is a point or a displacement (x, y, z). It converts
+implicitly to a 3x1 RealVector or RealMatrix.
+
+Translations are created by Problem::translation3_decision_variable(),
+from constants, and from expressions.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Translation3_Translation3[] =
+R"doc(Constructs a translation from its components.
+
+Args:
+    x: The x component.
+    y: The y component.
+    z: The z component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_Translation3_2[] =
+R"doc(Constructs a translation from a vector.
+
+Args:
+    vector: The vector (x, y, z). Must be 3x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_Translation3_3[] =
+R"doc(Constructs a constant translation.
+
+Args:
+    vector: The vector (x, y, z). Must be 3x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_cross[] =
+R"doc(Returns the cross product with another translation.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The cross product.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_distance[] =
+R"doc(Returns the distance to another translation.
+
+The distance isn't differentiable at zero. For constraints and costs
+that can reach zero distance, use squared_distance().
+
+Args:
+    other: The other translation.
+
+Returns:
+    The distance.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_dot[] =
+R"doc(Returns the dot product with another translation.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The dot product.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_m_x[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Translation3_m_y[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Translation3_m_z[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Translation3_norm[] =
+R"doc(Returns the norm, or distance from the origin.
+
+The norm isn't differentiable at zero. For constraints and costs that
+can reach zero norm, use squared_norm().
+
+Returns:
+    The norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_operator_slp_Matrix[] =
+R"doc(Implicit conversion to a 3x1 RealVector or RealMatrix.
+
+Template Args:
+    Cols: Number of columns at compile time: 1 or Dynamic.
+
+Returns:
+    The translation as a 3x1 column vector.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_set_value[] =
+R"doc(Sets the translation's value.
+
+This is only meaningful for translations of decision variables or
+parameters.
+
+Args:
+    value: The value.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_squared_distance[] =
+R"doc(Returns the squared distance to another translation.
+
+Args:
+    other: The other translation.
+
+Returns:
+    The squared distance.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_squared_norm[] =
+R"doc(Returns the squared norm, or squared distance from the origin.
+
+Returns:
+    The squared norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_value[] =
+R"doc(Returns the translation's value.
+
+Returns:
+    The translation's value.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_x[] =
+R"doc(Returns the x component.
+
+Returns:
+    The x component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_x_2[] =
+R"doc(Returns the x component.
+
+Returns:
+    The x component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_y[] =
+R"doc(Returns the y component.
+
+Returns:
+    The y component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_y_2[] =
+R"doc(Returns the y component.
+
+Returns:
+    The y component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_z[] =
+R"doc(Returns the z component.
+
+Returns:
+    The z component.
+
+)doc";
+
+constexpr char mkd_doc_slp_Translation3_z_2[] =
+R"doc(Returns the z component.
+
+Returns:
+    The z component.
+
+)doc";
+
 constexpr char mkd_doc_slp_abs[] =
 R"doc(abs() for Complexes: the magnitude √(a² + b²).
 
@@ -3979,6 +4396,30 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_operator_add_6[] =
+R"doc(Adds two translations.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The sum.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_add_7[] =
+R"doc(Adds two translations.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The sum.
+
+)doc";
+
 constexpr char mkd_doc_slp_operator_div[] =
 R"doc(Real-std::complex division operator.
 
@@ -4074,6 +4515,30 @@ Template Args:
 
 Returns:
     Result of division.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_div_7[] =
+R"doc(Divides a translation by a scalar.
+
+Args:
+    lhs: The translation.
+    rhs: The divisor.
+
+Returns:
+    The divided translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_div_8[] =
+R"doc(Divides a translation by a scalar.
+
+Args:
+    lhs: The translation.
+    rhs: The divisor.
+
+Returns:
+    The divided translation.
 
 )doc";
 
@@ -4228,6 +4693,32 @@ Template Args:
     LHS: Left-hand side type.
     RHS: Right-hand side type.
     Scalar: Scalar type.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_12[] =
+R"doc(Equality operator that returns an equality constraint for two
+translations.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_13[] =
+R"doc(Equality operator that returns an equality constraint for two
+translations.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
 
 )doc";
 
@@ -4453,6 +4944,54 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_operator_mul_9[] =
+R"doc(Scales a translation.
+
+Args:
+    lhs: The translation.
+    rhs: The factor.
+
+Returns:
+    The scaled translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_10[] =
+R"doc(Scales a translation.
+
+Args:
+    lhs: The factor.
+    rhs: The translation.
+
+Returns:
+    The scaled translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_11[] =
+R"doc(Scales a translation.
+
+Args:
+    lhs: The translation.
+    rhs: The factor.
+
+Returns:
+    The scaled translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_12[] =
+R"doc(Scales a translation.
+
+Args:
+    lhs: The factor.
+    rhs: The translation.
+
+Returns:
+    The scaled translation.
+
+)doc";
+
 constexpr char mkd_doc_slp_operator_sub[] =
 R"doc(Real-std::complex subtraction operator.
 
@@ -4528,6 +5067,52 @@ Template Args:
 
 Returns:
     Result of subtraction.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_6[] =
+R"doc(Subtracts two translations.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The difference.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_7[] =
+R"doc(Negates a translation.
+
+Args:
+    translation: The translation.
+
+Returns:
+    The negated translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_8[] =
+R"doc(Subtracts two translations.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The difference.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_9[] =
+R"doc(Negates a translation.
+
+Args:
+    translation: The translation.
+
+Returns:
+    The negated translation.
 
 )doc";
 
