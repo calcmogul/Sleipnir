@@ -174,12 +174,12 @@ void bind_unit_vector(nb::module_& autodiff, nb::class_<UV>& cls) {
     if constexpr (std::same_as<T, const UV&>) {
       cls.def(
           "__eq__", [](const UV& lhs, const UV& rhs) { return lhs == rhs; },
-          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 24));
+          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 28));
     } else if constexpr (std::same_as<T, Eigen::MatrixXd>) {
       cls.def(
           "__eq__",
           [](const UV& lhs, Eigen::VectorXd rhs) { return lhs == rhs; },
-          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 25));
+          nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 29));
     }
     cls.def(
         "__lt__",

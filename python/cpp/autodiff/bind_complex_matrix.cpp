@@ -293,13 +293,13 @@ void bind_complex_matrix(nb::module_& autodiff,
   for_each_type<ComplexScalar, RealScalar, const V&, const C&>([&]<typename T> {
     cls.def(
         "__eq__", [](const M& lhs, T rhs) { return lhs == unwrap_scalar(rhs); },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
   });
   for_each_type<const M&, const S&, const RM&, const RS&, DenseReal,
                 DenseComplex>([&]<typename T> {
     cls.def(
         "__eq__", [](const M& lhs, T rhs) { return lhs == rhs; },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 6));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 8));
   });
 
   cls.def("__len__", &M::rows, DOC(slp, Matrix, rows));

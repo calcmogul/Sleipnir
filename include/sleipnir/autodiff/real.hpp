@@ -970,6 +970,7 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
            detail::RealComparisonOperand<RHS, Scalar> && (!SleipnirType<RHS>) &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>) &&
            (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
@@ -986,6 +987,7 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && (!SleipnirType<LHS>) &&
            detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>) &&
            (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
@@ -1002,6 +1004,7 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
            detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>) &&
            (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
@@ -1019,7 +1022,8 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> &&
            detail::RealComparisonOperand<RHS, Scalar> &&
-           (SleipnirType<LHS> || SleipnirType<RHS>)
+           (SleipnirType<LHS> || SleipnirType<RHS>) &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator<(LHS&& lhs, RHS&& rhs) {
   return decltype(rhs >= lhs){rhs, lhs, true};
 }
@@ -1036,7 +1040,8 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> &&
            detail::RealComparisonOperand<RHS, Scalar> &&
-           (SleipnirType<LHS> || SleipnirType<RHS>)
+           (SleipnirType<LHS> || SleipnirType<RHS>) &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator<=(LHS&& lhs, RHS&& rhs) {
   return rhs >= lhs;
 }
@@ -1053,7 +1058,8 @@ template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> &&
            detail::RealComparisonOperand<RHS, Scalar> &&
-           (SleipnirType<LHS> || SleipnirType<RHS>)
+           (SleipnirType<LHS> || SleipnirType<RHS>) &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator>(LHS&& lhs, RHS&& rhs) {
   return decltype(lhs >= rhs){lhs, rhs, true};
 }
@@ -1069,7 +1075,8 @@ auto operator>(LHS&& lhs, RHS&& rhs) {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
-           detail::RealComparisonOperand<RHS, Scalar> && (!SleipnirType<RHS>)
+           detail::RealComparisonOperand<RHS, Scalar> && (!SleipnirType<RHS>) &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator>=(LHS&& lhs, RHS&& rhs) {
   return InequalityConstraints<Scalar>{lhs, rhs};
 }
@@ -1085,7 +1092,8 @@ auto operator>=(LHS&& lhs, RHS&& rhs) {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && (!SleipnirType<LHS>) &&
-           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS>
+           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator>=(LHS&& lhs, RHS&& rhs) {
   return InequalityConstraints<Scalar>{lhs, rhs};
 }
@@ -1101,7 +1109,8 @@ auto operator>=(LHS&& lhs, RHS&& rhs) {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
-           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS>
+           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!SymmetricMatrixLike<LHS>) && (!SymmetricMatrixLike<RHS>)
 auto operator>=(LHS&& lhs, RHS&& rhs) {
   return InequalityConstraints<Scalar>{lhs, rhs};
 }

@@ -67,7 +67,7 @@ void bind_similarity_twist3(nb::class_<SimilarityTwist3<double>>& cls) {
       DOC(slp, operator, sub, 9));
   cls.def(
       "__eq__", [](const T& lhs, const T& rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 18));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 20));
 }
 
 }  // namespace slp

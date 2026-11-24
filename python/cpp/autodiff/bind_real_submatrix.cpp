@@ -291,6 +291,8 @@ void bind_real_submatrix(nb::module_& autodiff,
 
   cls.def_prop_ro("T", &Submatrix<RealMatrix<double>>::T,
                   DOC(slp, Submatrix, T));
+  cls.def("symmetric_view", &Submatrix<RealMatrix<double>>::symmetric_view,
+          DOC(slp, Submatrix, symmetric_view));
   cls.def("trace", &Submatrix<RealMatrix<double>>::trace,
           DOC(slp, Submatrix, trace));
   cls.def("rows", &Submatrix<RealMatrix<double>>::rows,
@@ -325,7 +327,7 @@ void bind_real_submatrix(nb::module_& autodiff,
       [](const Submatrix<RealMatrix<double>>& lhs, ComplexScalar rhs) {
         return lhs == rhs.value;
       },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
   for_each_type<nb::detail::self_t, int, Real<double>>([&]<typename T> {
     auto rhs = [] {
       if constexpr (std::same_as<nb::detail::self_t, T>) {
@@ -334,13 +336,13 @@ void bind_real_submatrix(nb::module_& autodiff,
         return "rhs"_a;
       }
     }();
-    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 11));
+    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 13));
     cls.def(nb::self < T(), rhs, DOC(slp, operator, lt));
     cls.def(nb::self <= T(), rhs, DOC(slp, operator, le));
     cls.def(nb::self > T(), rhs, DOC(slp, operator, gt));
     cls.def(nb::self >= T(), rhs, DOC(slp, operator, ge));
     if constexpr (!std::same_as<nb::detail::self_t, T>) {
-      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 11));
+      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 13));
       cls.def(T() < nb::self, "rhs"_a, DOC(slp, operator, lt));
       cls.def(T() <= nb::self, "rhs"_a, DOC(slp, operator, le));
       cls.def(T() > nb::self, "rhs"_a, DOC(slp, operator, gt));
@@ -360,7 +362,7 @@ void bind_real_submatrix(nb::module_& autodiff,
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs == rhs;
         },
-        nb::is_operator(), rhs, DOC(slp, operator, eq, 11));
+        nb::is_operator(), rhs, DOC(slp, operator, eq, 13));
     cls.def(
         "__lt__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {

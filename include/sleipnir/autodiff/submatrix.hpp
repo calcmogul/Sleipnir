@@ -30,16 +30,18 @@ template <typename F, typename... Args>
 using transform_result_t =
     std::remove_cvref_t<std::invoke_result_t<F&, Args...>>;
 
-/// Returns entry (row, col) of a matrix operand.
+/// Returns entry (row, col) of a matrix operand, or a scalar operand itself.
 ///
-/// @tparam T Matrix operand type.
-/// @param m The matrix operand.
+/// @tparam T Matrix or scalar operand type.
+/// @param m The matrix or scalar operand.
 /// @param row The entry's row.
 /// @param col The entry's column.
 /// @return The entry.
 template <typename T>
 decltype(auto) entry(const T& m, int row, int col) {
-  if constexpr (EigenSparseMatrix<T>) {
+  if constexpr (ScalarLike<T>) {
+    return m;
+  } else if constexpr (EigenSparseMatrix<T>) {
     return m.coeff(row, col);
   } else {
     return m[row, col];
@@ -603,6 +605,17 @@ class Submatrix : public SleipnirBase {
     }
 
     return result;
+  }
+
+  /// Returns a view of this square block that asserts it's symmetric.
+  ///
+  /// See Matrix::symmetric_view().
+  ///
+  /// @return A symmetric view of this block.
+  SymmetricView<Scalar> symmetric_view() const
+    requires(!detail::is_complex<Element>)
+  {
+    return SymmetricView<Scalar>{Matrix<Element>{*this}};
   }
 
   /// Returns the trace of the submatrix, the sum of its diagonal.

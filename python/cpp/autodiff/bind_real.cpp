@@ -327,13 +327,13 @@ void bind_real(nb::module_& autodiff, nb::class_<Real<double>>& cls) {
       },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 4));
   for_each_type<nb::detail::self_t, int>([&]<typename T> {
-    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 11));
+    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 13));
     cls.def(nb::self < T(), "rhs"_a, DOC(slp, operator, lt));
     cls.def(nb::self <= T(), "rhs"_a, DOC(slp, operator, le));
     cls.def(nb::self > T(), "rhs"_a, DOC(slp, operator, gt));
     cls.def(nb::self >= T(), "rhs"_a, DOC(slp, operator, ge));
     if constexpr (!std::same_as<T, nb::detail::self_t>) {
-      cls.def(T() == nb::self, "lhs"_a, DOC(slp, operator, eq, 11));
+      cls.def(T() == nb::self, "lhs"_a, DOC(slp, operator, eq, 13));
       cls.def(T() < nb::self, "lhs"_a, DOC(slp, operator, lt));
       cls.def(T() <= nb::self, "lhs"_a, DOC(slp, operator, le));
       cls.def(T() > nb::self, "lhs"_a, DOC(slp, operator, gt));

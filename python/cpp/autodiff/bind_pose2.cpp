@@ -50,7 +50,7 @@ void bind_pose2(nb::class_<Pose2<double>>& cls) {
       nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 9));
   cls.def(
       "__eq__", [](const P& lhs, const P& rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 11));
   cls.def("inverse", &P::inverse, DOC(slp, Pose2, inverse));
   cls.def("log", &P::log, DOC(slp, Pose2, log));
   cls.def("relative_to", &P::relative_to, "other"_a,

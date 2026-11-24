@@ -19,6 +19,7 @@
 #include <sleipnir/autodiff/similarity3.hpp>
 #include <sleipnir/autodiff/similarity_twist2.hpp>
 #include <sleipnir/autodiff/similarity_twist3.hpp>
+#include <sleipnir/autodiff/spd_matrix.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
 #include <sleipnir/autodiff/translation2.hpp>
 #include <sleipnir/autodiff/translation3.hpp>
@@ -51,6 +52,9 @@ void bind_complex_submatrix(nb::module_& autodiff,
                             nb::class_<Submatrix<ComplexMatrix<double>>>& cls);
 void bind_unit_vector(nb::module_& autodiff,
                       nb::class_<UnitVector<double>>& cls);
+void bind_spd_matrix(nb::module_& autodiff, nb::class_<SPDMatrix<double>>& cls);
+void bind_symmetric_view(nb::module_& autodiff,
+                         nb::class_<SymmetricView<double>>& cls);
 void bind_rotation2(nb::class_<Rotation2<double>>& cls);
 void bind_rotation3(nb::class_<Rotation3<double>>& cls);
 void bind_pose2(nb::class_<Pose2<double>>& cls);

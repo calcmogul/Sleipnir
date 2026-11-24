@@ -61,7 +61,7 @@ void def_complex_array_operators(nb::class_<T, Options...>& cls) {
       nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 4));
   cls.def(
       "__eq__", [](const T& lhs, Z rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 6));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 8));
 }
 
 }  // namespace slp
