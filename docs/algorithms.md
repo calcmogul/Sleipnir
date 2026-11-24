@@ -436,6 +436,60 @@ where `D_c A` replaces `A` and `d_f ∇²ₓₓf + Σᵢ (D_c λ)ᵢ ∇²ₓₓ
 
 The algorithm is described in more detail in section 3.8 of [^2].
 
+## Manifold optimization
+
+Decision variables created with the following functions lie on a manifold M embedded in ℝⁿ.
+
+| Function                                    | Manifold                    |
+| ------------------------------------------- | --------------------------- |
+| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ |
+
+### Retractions
+
+Each iterate x is stored in the ambient space ℝⁿ, but steps p are taken in the k-dimensional tangent space of M at x. A retraction Rₓ(p) maps a tangent vector back onto M, with Rₓ(0) = x. Euclidean decision variables use Rₓ(p) = x + p.
+
+### Derivatives in the tangent space
+
+Each iteration takes a Newton step on f(Rₓ(p)) and c(Rₓ(p)) as functions of p, with derivatives evaluated at p = 0. With J = ∂R/∂p at p = 0, the chain rule gives
+
+```
+  ∇ₚf = Jᵀ∇ₓf
+  ∂c/∂p = AJ
+  ∇²ₚₚL = Jᵀ∇²ₓₓLJ + Σᵢ (∇ₓL)ᵢ ∇²ₚₚRᵢ
+```
+
+The last term is the curvature correction. The term is zero for Euclidean decision variables, whose retraction x + p is linear.
+
+The KKT system, its inertia, and the step are k-dimensional, while the cost and constraints are evaluated at ambient points Rₓ(αp) during the line search. Feasibility restoration uses the same manifold, extended by the Euclidean relaxation variables.
+
+### Manifolds
+
+In each subsection, x and ∇ₓL denote the manifold block's entries.
+
+#### Sⁿ⁻¹
+
+```
+  Rₓ(p) = (x + Bp)/‖x + Bp‖
+```
+
+where B is an orthonormal basis for the sphere's tangent space at x, computed from a Householder reflection. Its second-order expansion is
+
+```
+  Rₓ(p) = x + Bp − x‖p‖²/2 + O(‖p‖³)
+```
+
+so ∇²ₚₚRᵢ = −xᵢI, and the curvature correction is −(xᵀ∇ₓL)I.
+
+### Constraints on manifold variables
+
+`operator==` on `UnitVector` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+
+```
+  UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
+```
+
+log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b is undefined for exactly opposite unit vectors. B is an orthonormal basis of b's tangent space from a Householder reflection built around b's value when the constraint is created. If b is constant, B is exact. If b is a decision variable, B stays valid unless b moves to a single point more than 90° from that value.
+
 ## Works cited
 
 [^1]: Nocedal, J. and Wright, S. "Numerical Optimization", 2nd. ed., Ch. 19. Springer, 2006.

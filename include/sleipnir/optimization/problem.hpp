@@ -28,6 +28,7 @@
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/autodiff/translation2.hpp"
 #include "sleipnir/autodiff/translation3.hpp"
+#include "sleipnir/autodiff/unit_vector.hpp"
 #include "sleipnir/optimization/solver/control_flow.hpp"
 #include "sleipnir/optimization/solver/exit_status.hpp"
 #include "sleipnir/optimization/solver/ipm.hpp"
@@ -41,7 +42,9 @@
 #include "sleipnir/optimization/solver/util/bounds.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
 #include "sleipnir/optimization/solver/util/product_manifold.hpp"
+#include "sleipnir/optimization/solver/util/sphere_manifold.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
+#include "sleipnir/util/assert.hpp"
 #include "sleipnir/util/empty.hpp"
 #include "sleipnir/util/print.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
@@ -274,6 +277,47 @@ class Problem {
     }
 
     return params;
+  }
+
+  /// Creates a unit vector of decision variables in the optimization problem.
+  ///
+  /// The solver keeps the vector on the unit sphere by stepping along the
+  /// sphere instead of through ℝⁿ, so no equality constraint is needed.
+  ///
+  /// The vector has an initial value of e₁ = [1, 0, …, 0]ᵀ. Values set
+  /// elsewhere are normalized when the solve starts.
+  ///
+  /// @param rows The vector's dimension.
+  /// @pre rows ≥ 2.
+  /// @return A unit vector of decision variables in the optimization problem.
+  [[nodiscard]]
+  UnitVector<Scalar> unit_vector_decision_variable(int rows) {
+    slp_assert(rows >= 2);
+
+    m_manifold.append(sphere_manifold<Scalar>, rows, 1);
+    RealVector<Scalar> vars = create_decision_variables(rows, 1);
+    vars[0].set_value(Scalar(1));
+    return UnitVector{std::move(vars)};
+  }
+
+  /// Creates a unit vector of parameters in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// The vector has an initial value of e₁ = [1, 0, …, 0]ᵀ, and set_value()
+  /// normalizes its argument.
+  ///
+  /// @param rows The vector's dimension.
+  /// @pre rows ≥ 2.
+  /// @return A unit vector of parameters in the optimization problem.
+  [[nodiscard]]
+  UnitVector<Scalar> unit_vector_parameter(int rows) {
+    slp_assert(rows >= 2);
+
+    RealVector<Scalar> params = parameter(rows);
+    params[0].set_value(Scalar(1));
+    return UnitVector{std::move(params)};
   }
 
   /// Creates a 2D translation decision variable in the optimization problem.

@@ -317,7 +317,8 @@ void bind_real_submatrix(nb::module_& autodiff,
       "unary_op"_a, DOC(slp, Submatrix, cwise_transform));
   cls.def("exp", &Submatrix<RealMatrix<double>>::exp, DOC(slp, Submatrix, exp));
 
-  // Comparison operators
+  // Comparison operators. Like C++'s, which are templates, they don't apply
+  // implicit conversions to matrix operands.
   def_real_scalar_comparisons(cls);
   cls.def(
       "__eq__",
@@ -326,11 +327,18 @@ void bind_real_submatrix(nb::module_& autodiff,
       },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
   for_each_type<nb::detail::self_t, int, Real<double>>([&]<typename T> {
-    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 9));
-    cls.def(nb::self < T(), "rhs"_a, DOC(slp, operator, lt));
-    cls.def(nb::self <= T(), "rhs"_a, DOC(slp, operator, le));
-    cls.def(nb::self > T(), "rhs"_a, DOC(slp, operator, gt));
-    cls.def(nb::self >= T(), "rhs"_a, DOC(slp, operator, ge));
+    auto rhs = [] {
+      if constexpr (std::same_as<nb::detail::self_t, T>) {
+        return "rhs"_a.noconvert();
+      } else {
+        return "rhs"_a;
+      }
+    }();
+    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 9));
+    cls.def(nb::self < T(), rhs, DOC(slp, operator, lt));
+    cls.def(nb::self <= T(), rhs, DOC(slp, operator, le));
+    cls.def(nb::self > T(), rhs, DOC(slp, operator, gt));
+    cls.def(nb::self >= T(), rhs, DOC(slp, operator, ge));
     if constexpr (!std::same_as<nb::detail::self_t, T>) {
       cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 9));
       cls.def(T() < nb::self, "rhs"_a, DOC(slp, operator, lt));
@@ -340,36 +348,43 @@ void bind_real_submatrix(nb::module_& autodiff,
     }
   });
   for_each_type<const RealMatrix<double>&, Eigen::MatrixXd>([&]<typename T> {
+    auto rhs = [] {
+      if constexpr (std::same_as<T, const RealMatrix<double>&>) {
+        return "rhs"_a.noconvert();
+      } else {
+        return "rhs"_a;
+      }
+    }();
     cls.def(
         "__eq__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs == rhs;
         },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
+        nb::is_operator(), rhs, DOC(slp, operator, eq, 9));
     cls.def(
         "__lt__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs < rhs;
         },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, lt));
+        nb::is_operator(), rhs, DOC(slp, operator, lt));
     cls.def(
         "__le__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs <= rhs;
         },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, le));
+        nb::is_operator(), rhs, DOC(slp, operator, le));
     cls.def(
         "__gt__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs > rhs;
         },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, gt));
+        nb::is_operator(), rhs, DOC(slp, operator, gt));
     cls.def(
         "__ge__",
         [](const Submatrix<RealMatrix<double>>& lhs, T&& rhs) {
           return lhs >= rhs;
         },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, ge));
+        nb::is_operator(), rhs, DOC(slp, operator, ge));
   });
 
   cls.def("__len__", &Submatrix<RealMatrix<double>>::rows,

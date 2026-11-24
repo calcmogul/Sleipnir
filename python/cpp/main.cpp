@@ -15,6 +15,7 @@
 #include <sleipnir/autodiff/submatrix.hpp>
 #include <sleipnir/autodiff/translation2.hpp>
 #include <sleipnir/autodiff/translation3.hpp>
+#include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/ocp.hpp>
 #include <sleipnir/optimization/ocp/dynamics_type.hpp>
 #include <sleipnir/optimization/ocp/timestep_method.hpp>
@@ -55,6 +56,8 @@ NB_MODULE(_sleipnir, m) {
                                                    DOC(slp, Matrix)};
   nb::class_<Submatrix<ComplexMatrix<double>>> complex_submatrix{
       autodiff, "ComplexSubmatrix", DOC(slp, Submatrix)};
+  nb::class_<UnitVector<double>> unit_vector{autodiff, "UnitVector",
+                                             DOC(slp, UnitVector)};
   nb::class_<Translation2<double>> translation2{autodiff, "Translation2",
                                                 DOC(slp, Translation2)};
   nb::class_<Translation3<double>> translation3{autodiff, "Translation3",
@@ -93,8 +96,10 @@ NB_MODULE(_sleipnir, m) {
   nb::class_<IterationInfo<double>> iteration_info{
       optimization, "IterationInfo", DOC(slp, IterationInfo)};
 
+  // The forward declaration in unit_vector.hpp sorts first, so it takes the
+  // first Problem docstring
   nb::class_<Problem<double>> problem{optimization, "Problem",
-                                      DOC(slp, Problem)};
+                                      DOC(slp, Problem, 2)};
 
   nb::enum_<DynamicsType> dynamics_type{optimization, "DynamicsType",
                                         DOC(slp, DynamicsType)};
@@ -114,6 +119,7 @@ NB_MODULE(_sleipnir, m) {
   bind_complex(autodiff, complex);
   bind_complex_matrix(autodiff, complex_matrix);
   bind_complex_submatrix(autodiff, complex_submatrix);
+  bind_unit_vector(autodiff, unit_vector);
   bind_translation2(translation2);
   bind_translation3(translation3);
 
@@ -122,6 +128,7 @@ NB_MODULE(_sleipnir, m) {
   nb::implicitly_convertible<std::complex<double>, Complex<double>>();
   nb::implicitly_convertible<Real<double>, Complex<double>>();
   complex_matrix.def(nb::init_implicit<Submatrix<ComplexMatrix<double>>>());
+  real_matrix.def(nb::init_implicit<UnitVector<double>>());
   real_matrix.def(nb::init_implicit<Translation2<double>>());
   real_matrix.def(nb::init_implicit<Translation3<double>>());
 
