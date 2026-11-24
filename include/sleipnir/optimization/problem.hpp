@@ -37,6 +37,8 @@
 #include "sleipnir/optimization/solver/sqp.hpp"
 #include "sleipnir/optimization/solver/sqp_matrix_callbacks.hpp"
 #include "sleipnir/optimization/solver/util/bounds.hpp"
+#include "sleipnir/optimization/solver/util/manifold.hpp"
+#include "sleipnir/optimization/solver/util/manifold_base.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
 #include "sleipnir/util/empty.hpp"
@@ -422,6 +424,17 @@ class Problem {
       print_problem_analysis();
     }
 
+    // Create the initial value column vector
+    DenseVector x{m_decision_variables.size()};
+    for (size_t i = 0; i < m_decision_variables.size(); ++i) {
+      x[i] = m_decision_variables[i].value();
+    }
+
+    // Move the initial guess onto the manifold
+    const Manifold<Scalar> manifold{
+        static_cast<int>(m_decision_variables.size()), m_manifold_blocks};
+    manifold.project(x);
+
     // If the problem is empty or constant, there's nothing to do
     if (cost_function_type() <= ExpressionType::PARAMETER &&
         equality_constraint_type() <= ExpressionType::PARAMETER &&
@@ -429,35 +442,31 @@ class Problem {
       if (options.diagnostics) {
         slp::println("\nInvoking no-op solver\n");
       }
-      return ExitStatus::SUCCESS;
-    }
 
-    // Create the initial value column vector
-    DenseVector x{m_decision_variables.size()};
-    for (size_t i = 0; i < m_decision_variables.size(); ++i) {
-      x[i] = m_decision_variables[i].value();
+      RealVector<Scalar>{m_decision_variables}.set_value(x);
+      return ExitStatus::SUCCESS;
     }
 
     // Solve the optimization problem
     ExitStatus status;
-    if (m_equality_constraints.empty() && m_inequality_constraints.empty()) {
-      if (options.diagnostics) {
-        slp::println("\nInvoking Newton solver\n");
-      }
-
-      status = solve_newton(options, spy, x);
-    } else if (m_inequality_constraints.empty()) {
-      if (options.diagnostics) {
-        slp::println("\nInvoking SQP solver\n");
-      }
-
-      status = solve_sqp(options, spy, x);
-    } else {
+    if (!m_inequality_constraints.empty()) {
       if (options.diagnostics) {
         slp::println("\nInvoking IPM solver\n");
       }
 
       status = solve_ipm(options, spy, x);
+    } else if (m_equality_constraints.empty()) {
+      if (options.diagnostics) {
+        slp::println("\nInvoking Newton solver\n");
+      }
+
+      status = solve_newton(options, spy, x);
+    } else {
+      if (options.diagnostics) {
+        slp::println("\nInvoking SQP solver\n");
+      }
+
+      status = solve_sqp(options, spy, x);
     }
 
     if (options.diagnostics) {
@@ -527,6 +536,9 @@ class Problem {
   // The list of decision variables, which are the root of the problem's
   // expression tree
   gch::small_vector<Real<Scalar>> m_decision_variables;
+
+  // The decision variable blocks constrained to manifolds
+  gch::small_vector<ManifoldBlock<Scalar>> m_manifold_blocks;
 
   // The cost function: f(x)
   std::optional<Real<Scalar>> m_f;
@@ -620,7 +632,8 @@ class Problem {
           x_ad.set_value(x);
           return scaling.f * H.value();
         },
-        scaling};
+        scaling,
+        m_manifold_blocks};
 
     // Invoke Newton solver
     return newton<Scalar>(matrix_callbacks, iteration_callbacks, options, x);
@@ -738,7 +751,8 @@ class Problem {
           x_ad.set_value(x);
           return scaling.c_e.asDiagonal() * A_e.value();
         },
-        scaling};
+        scaling,
+        m_manifold_blocks};
 
     // Invoke SQP solver
     return sqp<Scalar>(matrix_callbacks, iteration_callbacks, options, x);
@@ -836,7 +850,7 @@ class Problem {
 
     const auto [bound_constraint_mask, bounds, conflicting_bound_indices] =
         get_bounds<Scalar>(m_decision_variables, m_inequality_constraints,
-                           A_i.value());
+                           A_i.value(), m_manifold_blocks);
     if (!conflicting_bound_indices.empty()) {
       if (options.diagnostics) {
         print_bound_constraint_global_infeasibility_error(
@@ -897,7 +911,8 @@ class Problem {
           x_ad.set_value(x);
           return scaling.c_i.asDiagonal() * A_i.value();
         },
-        scaling};
+        scaling,
+        m_manifold_blocks};
 
     // Invoke interior-point method solver
     return ipm<Scalar>(matrix_callbacks, iteration_callbacks, options,

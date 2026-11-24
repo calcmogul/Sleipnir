@@ -6,7 +6,9 @@
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
+#include <gch/small_vector.hpp>
 
+#include "sleipnir/optimization/solver/util/manifold_base.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
 
 namespace slp {
@@ -247,6 +249,14 @@ struct IPMMatrixCallbacks {
   /// Automatic problem scaling factors. Used to scale the cost, constraints,
   /// and tolerance inside the interior-point solver.
   ProblemScaling<Scalar> scaling;
+
+  /// The decision variable blocks constrained to manifolds, sorted by ambient
+  /// offset and non-overlapping. The other decision variables are Euclidean.
+  ///
+  /// The other callbacks take derivatives with respect to the ambient decision
+  /// variables x. The solver steps in the manifold's tangent space and retracts
+  /// the steps onto the manifold.
+  gch::small_vector<ManifoldBlock<Scalar>> manifold_blocks;
 };
 
 }  // namespace slp
