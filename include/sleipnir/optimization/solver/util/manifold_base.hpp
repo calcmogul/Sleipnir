@@ -101,6 +101,44 @@ class ManifoldBase {
                                          Eigen::Ref<const DenseVector> v,
                                          int tangent_offset,
                                          Triplets& triplets) const = 0;
+
+  /// Returns the number of complementarity conditions the boundary barrier
+  /// function b(x) adds to the KKT conditions.
+  ///
+  /// The iterates must stay inside the boundary of a manifold whose boundary
+  /// dimension is nonzero, which needs the interior-point method's barrier
+  /// function.
+  ///
+  /// @param block The block.
+  /// @return The boundary dimension.
+  virtual int boundary_dimension(
+      [[maybe_unused]] const ManifoldBlock<Scalar>& block) const {
+    return 0;
+  }
+
+  /// Returns the boundary barrier function b(x).
+  ///
+  /// @param block The block.
+  /// @param x The point on the manifold.
+  /// @return The barrier function's value, or ∞ if x is outside the boundary.
+  virtual Scalar barrier(
+      [[maybe_unused]] const ManifoldBlock<Scalar>& block,
+      [[maybe_unused]] Eigen::Ref<const DenseVector> x) const {
+    return Scalar(0);
+  }
+
+  /// Computes the gradient of b(R_x(p)) with respect to p at p = 0.
+  ///
+  /// The barrier's Hessian with respect to p must be zero at p = 0.
+  ///
+  /// @param[in] block The block.
+  /// @param[in] x The point on the manifold.
+  /// @param[out] g The gradient in tangent coordinates, which is zero on
+  ///     entry.
+  virtual void barrier_gradient(
+      [[maybe_unused]] const ManifoldBlock<Scalar>& block,
+      [[maybe_unused]] Eigen::Ref<const DenseVector> x,
+      [[maybe_unused]] Eigen::Ref<DenseVector> g) const {}
 };
 
 /// A contiguous block of decision variables constrained to a manifold.

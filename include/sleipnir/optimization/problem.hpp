@@ -796,9 +796,12 @@ class Problem {
       return ExitStatus::SUCCESS;
     }
 
-    // Solve the optimization problem
+    // Solve the optimization problem. Complementarity conditions from
+    // inequality constraints or manifold boundaries need the interior-point
+    // method.
     ExitStatus status;
-    if (!m_inequality_constraints.empty()) {
+    if (manifold.boundary_dimension() > 0 ||
+        !m_inequality_constraints.empty()) {
       if (options.diagnostics) {
         slp::println("\nInvoking IPM solver\n");
       }

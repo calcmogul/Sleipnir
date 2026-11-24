@@ -96,6 +96,7 @@ class Manifold {
       tangent_offset += size;
 
       m_blocks.push_back({block, tangent_offset});
+      m_boundary_dimension += block.type().boundary_dimension(block);
 
       ambient_offset = block.ambient_offset() + block.ambient_size();
       tangent_offset += block.tangent_size();
@@ -158,6 +159,47 @@ class Manifold {
       block.type().retract(
           block, x.segment(block.ambient_offset(), block.ambient_size()), p_b,
           result.segment(block.ambient_offset(), block.ambient_size()));
+    }
+  }
+
+  /// Returns the number of complementarity conditions the boundary barrier
+  /// function b(x) adds to the KKT conditions, the sum of the blocks' boundary
+  /// dimensions.
+  ///
+  /// @return The boundary dimension.
+  int boundary_dimension() const { return m_boundary_dimension; }
+
+  /// Returns the boundary barrier function b(x), the sum of the blocks'
+  /// barrier functions.
+  ///
+  /// @param x The point on the manifold.
+  /// @return The barrier function's value, or ∞ if x is outside a block's
+  ///     boundary.
+  Scalar barrier(const DenseVector& x) const {
+    slp_assert(x.rows() == m_ambient_dimension);
+
+    Scalar b{0};
+    for (const auto& [block, tangent_offset] : m_blocks) {
+      b += block.type().barrier(
+          block, x.segment(block.ambient_offset(), block.ambient_size()));
+    }
+    return b;
+  }
+
+  /// Computes the gradient of the boundary barrier function b(R_x(p)) with
+  /// respect to p at p = 0.
+  ///
+  /// @param[in] x The point on the manifold.
+  /// @param[out] g The gradient in tangent coordinates.
+  void barrier_gradient(const DenseVector& x, Eigen::Ref<DenseVector> g) const {
+    slp_assert(x.rows() == m_ambient_dimension);
+    slp_assert(g.rows() == m_tangent_dimension);
+
+    g.setZero();
+    for (const auto& [block, tangent_offset] : m_blocks) {
+      block.type().barrier_gradient(
+          block, x.segment(block.ambient_offset(), block.ambient_size()),
+          g.segment(tangent_offset, block.tangent_size()));
     }
   }
 
@@ -239,6 +281,7 @@ class Manifold {
   int m_tangent_dimension;
   gch::small_vector<Block> m_blocks;
   gch::small_vector<EuclideanRun> m_euclidean_runs;
+  int m_boundary_dimension = 0;
 };
 
 }  // namespace slp
