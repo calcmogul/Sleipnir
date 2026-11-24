@@ -38,6 +38,8 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `problem.unit_vector_decision_variable(rows)` | `UnitVector`   | unit vectors, Sⁿ⁻¹         | e₁ = [1, 0, …, 0]ᵀ |
 | `problem.rotation2_decision_variable()`       | `Rotation2`    | 2D rotations, SO(2)        | identity           |
 | `problem.rotation3_decision_variable()`       | `Rotation3`    | 3D rotations, SO(3)        | identity           |
+| `problem.pose2_decision_variable()`           | `Pose2`        | 2D poses, SE(2)            | identity           |
+| `problem.pose3_decision_variable()`           | `Pose3`        | 3D poses, SE(3)            | identity           |
 
 `value()` and `set_value()` use the forms below. `set_value()` normalizes unit vectors and quaternions.
 
@@ -46,8 +48,9 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `UnitVector`    | unit vector                                            |
 | `Rotation2`     | angle in radians, in (−π, π]                           |
 | `Rotation3`     | unit quaternion (w, x, y, z)                           |
+| `Pose2/3`       | `translation()` and `rotation()` parts                 |
 
-Each decision variable has a parameter counterpart with the same initial value, like `problem.rotation2_parameter()`. Parameters hold known values that change between solves.
+Each decision variable has a parameter counterpart with the same initial value, like `problem.pose2_parameter()`. Parameters hold known values that change between solves.
 
 ## Translations
 
@@ -70,6 +73,65 @@ The unit complex numbers form a circle in the plane, so a rotation has one degre
 ```
 
 That's z rotated by p more radians. It stays exactly on the circle, and there's no angle to wrap.
+
+### Example
+
+A robot's pose starts near the origin. It should move to (3, 1) and face +y.
+
+<div class="lang-cpp">
+
+```cpp
+#include <numbers>
+
+#include <Eigen/Core>
+#include <sleipnir/autodiff/pose2.hpp>
+#include <sleipnir/optimization/problem.hpp>
+
+slp::Problem<double> problem;
+
+auto robot = problem.pose2_decision_variable();
+robot.translation().set_value(Eigen::Vector2d{-0.1, 0.0});
+robot.rotation().set_value(0.2);
+
+slp::Pose2<double> goal{Eigen::Vector2d{3.0, 1.0}, std::numbers::pi / 2};
+problem.minimize(robot.translation().squared_distance(goal.translation()));
+problem.subject_to(robot.rotation() == goal.rotation());
+
+problem.solve();
+
+Eigen::Vector2d xy = robot.translation().value();
+double θ = robot.rotation().value();
+```
+
+</div>
+<div class="lang-py">
+
+```py
+import math
+
+import numpy as np
+from sleipnir.autodiff import Pose2
+from sleipnir.optimization import Problem
+
+problem = Problem()
+
+robot = problem.pose2_decision_variable()
+robot.translation().set_value(np.array([-0.1, 0.0]))
+robot.rotation().set_value(0.2)
+
+goal = Pose2(np.array([3.0, 1.0]), math.pi / 2)
+problem.minimize(robot.translation().squared_distance(goal.translation()))
+problem.subject_to(robot.rotation() == goal.rotation())
+
+problem.solve()
+
+x, y = robot.translation().value()
+θ = robot.rotation().value()
+```
+
+</div>
+
+Rotations compose with `*`. `a * b` applies `b`, then `a`. `a.relative_to(b)` is `b.inverse() * a`. `Rotation2(angle)` accepts a constant or an autodiff angle.
 
 ### Comparing rotations
 
@@ -175,11 +237,54 @@ problem.subject_to(n.dot(RealMatrix(d)) >= math.cos(tol))
 
 </div>
 
+## Poses and twists
+
+### Poses
+
+A pose is a translation t and a rotation R. It maps a point p to Rp + t. Poses compose, invert, and compare like rotations. `p.transform_by(pose)` transforms a point, and `v.rotate_by(rotation)` rotates a unit vector or translation. `==` between two poses constrains their translations equal and their rotations equal.
+
+### Twists
+
+A rotation vector says how far to turn. A *twist* says how far to move a pose. It has a linear part v and an angular part ω, expressed in the frame of the starting pose. Moving along a twist at a constant rate traces a constant-curvature arc in 2D and a screw motion in 3D.
+
+`Twist2(linear, angular)` has a 2D linear part and a scalar angular part, and `Twist3(linear, angular)` has 3D linear and angular parts. Like rotations, twists have an exponential and a logarithm:
+
+* `twist.exp()` is the pose reached by moving along the twist from the identity.
+* `pose.log()` is the twist that reaches the pose.
+
+A body-frame velocity times a timestep is a twist. `pose * (velocity * dt).exp()` therefore integrates a constant velocity exactly, without the error of a forward Euler step. For example, a differential drive's dynamics are
+
+<div class="lang-cpp">
+
+```cpp
+for (int k = 0; k < N; ++k) {
+  slp::Twist2 twist{slp::RealMatrix<double>{{v[k]}, {0.0}}, ω[k]};
+  problem.subject_to(poses[k + 1] == poses[k] * (twist * dt).exp());
+}
+```
+
+</div>
+<div class="lang-py">
+
+```py
+from sleipnir.autodiff import RealMatrix, Twist2
+
+for k in range(N):
+    twist = Twist2(RealMatrix([[v[k]], [0.0]]), ω[k])
+    problem.subject_to(poses[k + 1] == poses[k] * (twist * dt).exp())
+```
+
+</div>
+
+Similarly, angular velocity ω integrates with `q[k + 1] == q[k] * Rotation3(ω[k] * dt)`.
+
+The logarithm of a relative pose, `pose.relative_to(reference).log()`, is a pose error with linear and angular parts. Pose graphs use it as the residual. Each edge in a pose graph measures one pose relative to another.
+
 ## What the solver sees
 
 Each iteration, the solver builds the Newton step in the *tangent space*. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
 
-The manifold curves, so the map from a step back to the manifold is nonlinear. Its curvature adds a term to the Hessian that Euclidean variables don't have. Leaving the term out would slow convergence near the solution. [algorithms.md](algorithms.md#manifold-optimization) derives the step and the curvature term for each manifold.
+The manifold curves, so the map from a step back to the manifold is nonlinear. Its curvature adds a term to the Hessian that Euclidean variables don't have. Leaving the term out would slow convergence near the solution. [algorithms.md](algorithms.md#manifold-optimization) derives the step, the curvature term for each manifold, and the exponential and logarithm maps.
 
 ### Iteration callbacks
 
@@ -187,5 +292,6 @@ The manifold curves, so the map from a step back to the manifold is nonlinear. I
 
 * a `Rotation2`'s cos θ and sin θ
 * a `Rotation3`'s w, x, y, and z
+* a pose's translation followed by its rotation
 
 The gradient, Hessian, and Jacobians are with respect to the tangent space. The tangent space has one dimension per degree of freedom. When the problem has manifold variables, these matrices have fewer columns than `x` has rows.

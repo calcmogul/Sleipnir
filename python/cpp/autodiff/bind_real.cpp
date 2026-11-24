@@ -327,13 +327,13 @@ void bind_real(nb::module_& autodiff, nb::class_<Real<double>>& cls) {
       },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 4));
   for_each_type<nb::detail::self_t, int>([&]<typename T> {
-    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 9));
+    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 11));
     cls.def(nb::self < T(), "rhs"_a, DOC(slp, operator, lt));
     cls.def(nb::self <= T(), "rhs"_a, DOC(slp, operator, le));
     cls.def(nb::self > T(), "rhs"_a, DOC(slp, operator, gt));
     cls.def(nb::self >= T(), "rhs"_a, DOC(slp, operator, ge));
     if constexpr (!std::same_as<T, nb::detail::self_t>) {
-      cls.def(T() == nb::self, "lhs"_a, DOC(slp, operator, eq, 9));
+      cls.def(T() == nb::self, "lhs"_a, DOC(slp, operator, eq, 11));
       cls.def(T() < nb::self, "lhs"_a, DOC(slp, operator, lt));
       cls.def(T() <= nb::self, "lhs"_a, DOC(slp, operator, le));
       cls.def(T() > nb::self, "lhs"_a, DOC(slp, operator, gt));
@@ -354,7 +354,7 @@ void bind_real(nb::module_& autodiff, nb::class_<Real<double>>& cls) {
   def_unary_math(autodiff, "cos", &cos<double>, "x"_a, DOC(slp, cos, 2));
   def_unary_math(autodiff, "cosh", &cosh<double>, "x"_a, DOC(slp, cosh, 2));
   def_unary_math(autodiff, "erf", &erf<double>, "x"_a, DOC(slp, erf));
-  def_unary_math(autodiff, "exp", &exp<double>, "x"_a, DOC(slp, exp, 2));
+  def_unary_math(autodiff, "exp", &exp<double>, "x"_a, DOC(slp, exp, 4));
   def_binary_math(autodiff, "hypot",
                   nb::overload_cast<const V&, const V&>(&hypot<double>), "x"_a,
                   "y"_a, DOC(slp, hypot, 3));

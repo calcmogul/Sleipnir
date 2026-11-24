@@ -445,6 +445,8 @@ Decision variables created with the following functions lie on a manifold M embe
 | `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ    |
 | `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers |
 | `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
+| `Problem::pose2_decision_variable()`        | SE(2), as ℝ² × SO(2)           |
+| `Problem::pose3_decision_variable()`        | SE(3), as ℝ³ × SO(3)           |
 
 ### Retractions
 
@@ -510,17 +512,42 @@ where p is a rotation vector in the body frame, exp(φ) = [cos‖φ‖, sin‖φ
 
 so with x = q, ∇²ₚₚRᵢ = −xᵢI/4, and the curvature correction is −(xᵀ∇ₓL)I/4.
 
+#### SE(2) and SE(3)
+
+Poses use the product retraction (t + pₜ, R_r(p_r)), where t is the translation, r is the rotation (z for SE(2) and q for SE(3)), and pₜ and p_r are the translation and rotation parts of p. The translation has J = I and no curvature correction, and the rotation has its SO(2) or SO(3) correction.
+
 ### Constraints on manifold variables
 
-`operator==` on `UnitVector`, `Rotation2`, and `Rotation3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+`operator==` on `UnitVector`, `Rotation2`, `Rotation3`, `Pose2`, and `Pose3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
 
 ```
   Rotation2:  angle(z₂⁻¹ z₁) = 0                   (1 equation)
   Rotation3:  rotation vector of q₂⁻¹ q₁ = 0       (3 equations)
   UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
+  Pose2/3:    translations equal, rotations equal
 ```
 
 log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b is undefined for exactly opposite unit vectors. B is an orthonormal basis of b's tangent space from a Householder reflection built around b's value when the constraint is created. If b is constant, B is exact. If b is a decision variable, B stays valid unless b moves to a single point more than 90° from that value.
+
+### Exponential and logarithm maps
+
+`Rotation2(angle)` and `Rotation3(rvec)` are the exponential maps of SO(2) and SO(3), and `Twist2::exp()`/`Twist3::exp()` and `Pose2::log()`/`Pose3::log()` are the exponential and logarithm maps of SE(2) and SE(3). A twist (linear part v, angular part ω) maps to the pose with rotation exp(ω) and translation Vv, where
+
+```
+  SE(2): V = [A  −B]   A = sin θ/θ, B = (1 − cos θ)/θ
+             [B   A]
+  SE(3): V = I + (1 − cos θ)/θ² Ω + (θ − sin θ)/θ³ Ω²
+```
+
+with θ = ‖ω‖ and Ω the cross product matrix of ω. The logarithm inverts V with
+
+```
+  SE(2): V⁻¹ = [ α   θ/2]   α = (θ/2) cot(θ/2)
+               [−θ/2  α ]
+  SE(3): V⁻¹ = I − Φ/2 + (1 − (θ/2) cot(θ/2))/θ² Φ²
+```
+
+The coefficients are 0/0 at θ = 0, and computing them through θ = √(θ²) makes their derivatives infinite there, so they're evaluated as power series in θ² for θ² < 1 and in closed form otherwise. With 11 terms, each series' truncation error is below ε.
 
 ## Works cited
 
