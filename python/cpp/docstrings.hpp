@@ -119,6 +119,18 @@ constexpr char mkd_doc_slp_16[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_17[] = R"doc()doc";
 
+constexpr char mkd_doc_slp_18[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_19[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_20[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_21[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_22[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_23[] = R"doc()doc";
+
 constexpr char mkd_doc_slp_Complex[] =
 R"doc(A complex-valued autodiff expression.
 
@@ -2885,6 +2897,68 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_Problem_similarity2_decision_variable[] =
+R"doc(Creates a 2D similarity transform decision variable in the
+optimization problem.
+
+2D similarity transform decision variables have an initial value of
+the identity.
+
+Returns:
+    A 2D similarity transform of decision variables in the
+    optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_similarity2_parameter[] =
+R"doc(Creates a 2D similarity transform parameter in the optimization
+problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+2D similarity transform parameters have an initial value of the
+identity. Set their values through translation(), rotation(), and
+log_scale().
+
+Returns:
+    A 2D similarity transform of parameters in the optimization
+    problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_similarity3_decision_variable[] =
+R"doc(Creates a 3D similarity transform decision variable in the
+optimization problem.
+
+3D similarity transform decision variables have an initial value of
+the identity.
+
+Returns:
+    A 3D similarity transform of decision variables in the
+    optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_similarity3_parameter[] =
+R"doc(Creates a 3D similarity transform parameter in the optimization
+problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+3D similarity transform parameters have an initial value of the
+identity. Set their values through translation(), rotation(), and
+log_scale().
+
+Returns:
+    A 3D similarity transform of parameters in the optimization
+    problem.
+
+)doc";
+
 constexpr char mkd_doc_slp_Problem_solve[] =
 R"doc(Solves the optimization problem. The solution will be stored in the
 original variables used to construct the problem.
@@ -3471,6 +3545,518 @@ Returns:
     The vector component z.
 
 )doc";
+
+constexpr char mkd_doc_slp_Similarity2[] =
+R"doc(A 2D similarity transform of autodiff expressions, which represents a
+transform in Sim(2).
+
+A similarity transform is a translation t, a rotation R, and a scale s
+> 0. It maps a point p in its own frame to sRp + t in the parent
+frame.
+
+The scale is stored as its logarithm σ = ln s, so s = exp(σ) is
+positive for every value of σ.
+
+Similarity transforms are created by
+Problem::similarity2_decision_variable(), from constants, and from a
+translation, a Rotation2, and a log scale.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Similarity2_2[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity2_Similarity2[] =
+R"doc(Constructs a constant similarity transform.
+
+Args:
+    translation: The translation.
+    angle: The rotation angle in radians.
+    scale: The scale.
+
+Precondition:
+    scale > 0.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_Similarity2_2[] =
+R"doc(Constructs a similarity transform from a translation, a rotation, and
+a log scale.
+
+Args:
+    translation: The translation.
+    rotation: The rotation.
+    log_scale: The natural logarithm of the scale.
+
+Precondition:
+    translation is 2D.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_inverse[] =
+R"doc(Returns the inverse similarity transform.
+
+It maps points in the parent frame to this transform's frame.
+
+Returns:
+    The inverse similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_log[] =
+R"doc(Returns the similarity twist that moves from the identity to this
+similarity transform.
+
+This is the inverse of SimilarityTwist2::exp(), and the logarithm map
+of Sim(2). The twist's angular part is in (−π, π].
+
+Returns:
+    The similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_log_scale[] =
+R"doc(Returns the natural logarithm of the scale.
+
+Returns:
+    The natural logarithm of the scale.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_log_scale_2[] =
+R"doc(Returns the natural logarithm of the scale.
+
+Returns:
+    The natural logarithm of the scale.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_m_log_scale[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity2_m_rotation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity2_m_translation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity2_relative_to[] =
+R"doc(Returns this similarity transform relative to another.
+
+The result is this transform expressed in the other transform's frame,
+other⁻¹ * this. It's often used as the error between a similarity
+transform and a reference.
+
+Args:
+    other: The similarity transform whose frame the result is
+           expressed in.
+
+Returns:
+    This similarity transform relative to the other.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_rotation[] =
+R"doc(Returns the rotation.
+
+Returns:
+    The rotation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_rotation_2[] =
+R"doc(Returns the rotation.
+
+Returns:
+    The rotation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_scale[] =
+R"doc(Returns the scale.
+
+Returns:
+    The scale, exp(log_scale()).
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_to_matrix[] =
+R"doc(Returns the 3x3 homogeneous transformation matrix.
+
+Returns:
+    The 3x3 homogeneous transformation matrix.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_translation[] =
+R"doc(Returns the translation.
+
+Returns:
+    The translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity2_translation_2[] =
+R"doc(Returns the translation.
+
+Returns:
+    The translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3[] =
+R"doc(A 3D similarity transform of autodiff expressions, which represents a
+transform in Sim(3).
+
+A similarity transform is a translation t, a rotation R, and a scale s
+> 0. It maps a point p in its own frame to sRp + t in the parent
+frame.
+
+The scale is stored as its logarithm σ = ln s, so s = exp(σ) is
+positive for every value of σ.
+
+Similarity transforms are created by
+Problem::similarity3_decision_variable(), from constants, and from a
+translation, a Rotation3, and a log scale.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Similarity3_2[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity3_Similarity3[] =
+R"doc(Constructs a constant similarity transform.
+
+Args:
+    translation: The translation.
+    rotation: The rotation. It's normalized.
+    scale: The scale.
+
+Precondition:
+    rotation has nonzero norm.
+
+Precondition:
+    scale > 0.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_Similarity3_2[] =
+R"doc(Constructs a similarity transform from a translation, a rotation, and
+a log scale.
+
+Args:
+    translation: The translation.
+    rotation: The rotation.
+    log_scale: The natural logarithm of the scale.
+
+Precondition:
+    translation is 3D.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_inverse[] =
+R"doc(Returns the inverse similarity transform.
+
+It maps points in the parent frame to this transform's frame.
+
+Returns:
+    The inverse similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_log[] =
+R"doc(Returns the similarity twist that moves from the identity to this
+similarity transform.
+
+This is the inverse of SimilarityTwist3::exp(), and the logarithm map
+of Sim(3). The twist's angular part is the rotation's to_vector(),
+whose angle is in [0, π].
+
+Returns:
+    The similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_log_scale[] =
+R"doc(Returns the natural logarithm of the scale.
+
+Returns:
+    The natural logarithm of the scale.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_log_scale_2[] =
+R"doc(Returns the natural logarithm of the scale.
+
+Returns:
+    The natural logarithm of the scale.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_m_log_scale[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity3_m_rotation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity3_m_translation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Similarity3_relative_to[] =
+R"doc(Returns this similarity transform relative to another.
+
+The result is this transform expressed in the other transform's frame,
+other⁻¹ * this. It's often used as the error between a similarity
+transform and a reference.
+
+Args:
+    other: The similarity transform whose frame the result is
+           expressed in.
+
+Returns:
+    This similarity transform relative to the other.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_rotation[] =
+R"doc(Returns the rotation.
+
+Returns:
+    The rotation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_rotation_2[] =
+R"doc(Returns the rotation.
+
+Returns:
+    The rotation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_scale[] =
+R"doc(Returns the scale.
+
+Returns:
+    The scale, exp(log_scale()).
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_to_matrix[] =
+R"doc(Returns the 4x4 homogeneous transformation matrix.
+
+Returns:
+    The 4x4 homogeneous transformation matrix.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_translation[] =
+R"doc(Returns the translation.
+
+Returns:
+    The translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_Similarity3_translation_2[] =
+R"doc(Returns the translation.
+
+Returns:
+    The translation.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2[] =
+R"doc(A 2D similarity twist of autodiff expressions.
+
+A similarity twist is a change in similarity transform, expressed in
+the frame of the transform it starts from. It's a linear part (dx,
+dy), an angular part dθ in radians, and a log-scale part dσ.
+
+exp() returns the similarity transform reached by moving along the
+twist from the identity, and Similarity2::log() is its inverse. A
+body-frame velocity and log-scale rate times a timestep is a
+similarity twist, so similarity * (velocity * dt).exp() integrates
+them for dt.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_SimilarityTwist2[] =
+R"doc(Constructs a similarity twist from its linear, angular, and log-scale
+parts.
+
+Args:
+    linear: The linear part (dx, dy).
+    angular: The angular part dθ in radians.
+    log_scale: The log-scale part dσ.
+
+Precondition:
+    linear is 2x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_angular[] =
+R"doc(Returns the angular part dθ in radians.
+
+Returns:
+    The angular part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_angular_2[] =
+R"doc(Returns the angular part dθ in radians.
+
+Returns:
+    The angular part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_exp[] =
+R"doc(Returns the similarity transform reached by moving along this twist
+from the identity.
+
+This is the exponential map of Sim(2). Its value and derivatives are
+accurate for all twists, including those with zero angular or log-
+scale parts.
+
+Returns:
+    The similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_linear[] =
+R"doc(Returns the linear part (dx, dy).
+
+Returns:
+    The linear part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_linear_2[] =
+R"doc(Returns the linear part (dx, dy).
+
+Returns:
+    The linear part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_log_scale[] =
+R"doc(Returns the log-scale part dσ.
+
+Returns:
+    The log-scale part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_log_scale_2[] =
+R"doc(Returns the log-scale part dσ.
+
+Returns:
+    The log-scale part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_m_angular[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_m_linear[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist2_m_log_scale[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3[] =
+R"doc(A 3D similarity twist of autodiff expressions.
+
+A similarity twist is a change in similarity transform, expressed in
+the frame of the transform it starts from. It's a linear part (dx, dy,
+dz), an angular part (rx, ry, rz), a rotation vector in radians, and a
+log-scale part dσ.
+
+exp() returns the similarity transform reached by moving along the
+twist from the identity, and Similarity3::log() is its inverse. A
+body-frame velocity and log-scale rate times a timestep is a
+similarity twist, so similarity * (velocity * dt).exp() integrates
+them for dt.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_SimilarityTwist3[] =
+R"doc(Constructs a similarity twist from its linear, angular, and log-scale
+parts.
+
+Args:
+    linear: The linear part (dx, dy, dz).
+    angular: The angular part (rx, ry, rz) in radians.
+    log_scale: The log-scale part dσ.
+
+Precondition:
+    linear is 3x1.
+
+Precondition:
+    angular is 3x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_angular[] =
+R"doc(Returns the angular part (rx, ry, rz) in radians.
+
+Returns:
+    The angular part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_angular_2[] =
+R"doc(Returns the angular part (rx, ry, rz) in radians.
+
+Returns:
+    The angular part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_exp[] =
+R"doc(Returns the similarity transform reached by moving along this twist
+from the identity.
+
+This is the exponential map of Sim(3). Its value and derivatives are
+accurate for all twists, including those with zero angular or log-
+scale parts.
+
+Returns:
+    The similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_linear[] =
+R"doc(Returns the linear part (dx, dy, dz).
+
+Returns:
+    The linear part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_linear_2[] =
+R"doc(Returns the linear part (dx, dy, dz).
+
+Returns:
+    The linear part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_log_scale[] =
+R"doc(Returns the log-scale part dσ.
+
+Returns:
+    The log-scale part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_log_scale_2[] =
+R"doc(Returns the log-scale part dσ.
+
+Returns:
+    The log-scale part.
+
+)doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_m_angular[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_m_linear[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_SimilarityTwist3_m_log_scale[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_Submatrix[] =
 R"doc(A submatrix of autodiff expressions with reference semantics.
@@ -5169,6 +5755,19 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_detail_similarity2_coeffs[] =
+R"doc(Returns the real and imaginary parts of f(λ) = (e^λ − 1)/λ, where λ =
+σ + iθ.
+
+Args:
+    σ: The log scale.
+    θ: The rotation angle.
+
+Returns:
+    Re f(λ) and Im f(λ).
+
+)doc";
+
 constexpr char mkd_doc_slp_detail_solve[] =
 R"doc(Solves the matrix equation AX = B for X.
 
@@ -5283,6 +5882,32 @@ Args:
 
 Template Args:
     Scalar: Scalar type.
+
+)doc";
+
+constexpr char mkd_doc_slp_exp_5[] =
+R"doc(Returns the similarity transform reached by moving along this twist
+from the identity.
+
+This is the exponential map of Sim(2). Its value and derivatives are
+accurate for all twists, including those with zero angular or log-
+scale parts.
+
+Returns:
+    The similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_exp_6[] =
+R"doc(Returns the similarity transform reached by moving along this twist
+from the identity.
+
+This is the exponential map of Sim(3). Its value and derivatives are
+accurate for all twists, including those with zero angular or log-
+scale parts.
+
+Returns:
+    The similarity transform.
 
 )doc";
 
@@ -5651,7 +6276,7 @@ Precondition:
 )doc";
 
 constexpr char mkd_doc_slp_operator_add_6[] =
-R"doc(Adds two twists.
+R"doc(Adds two similarity twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -5663,7 +6288,7 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_add_7[] =
-R"doc(Adds two twists.
+R"doc(Adds two similarity twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -5675,18 +6300,19 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_add_8[] =
-R"doc(Unary plus operator.
+R"doc(Adds two twists.
 
 Args:
-    v: The vector.
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
 
 Returns:
-    The vector.
+    The sum.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_add_9[] =
-R"doc(Addition operator.
+R"doc(Adds two twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -5698,6 +6324,17 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_add_10[] =
+R"doc(Unary plus operator.
+
+Args:
+    v: The vector.
+
+Returns:
+    The vector.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_add_11[] =
 R"doc(Addition operator.
 
 Args:
@@ -5709,7 +6346,19 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_add_11[] =
+constexpr char mkd_doc_slp_operator_add_12[] =
+R"doc(Addition operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The sum.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_add_13[] =
 R"doc(Addition operator.
 
 Args:
@@ -6054,10 +6703,11 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_eq_16[] =
-R"doc(Equality operator that returns an equality constraint for two twists.
+R"doc(Equality operator that returns an equality constraint for two
+similarity transforms.
 
-The constraint is that the linear parts are equal and the angular
-parts are equal.
+The constraint is that the translations are equal, the rotations are
+equal, and the log scales are equal. See Rotation2's operator==.
 
 Args:
     lhs: Left-hand side.
@@ -6069,6 +6719,54 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_eq_17[] =
+R"doc(Equality operator that returns an equality constraint for two
+similarity transforms.
+
+The constraint is that the translations are equal, the rotations are
+equal, and the log scales are equal. See Rotation3's operator==.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_18[] =
+R"doc(Equality operator that returns an equality constraint for two
+similarity twists.
+
+The constraint is that the linear parts are equal, the angular parts
+are equal, and the log-scale parts are equal.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_19[] =
+R"doc(Equality operator that returns an equality constraint for two
+similarity twists.
+
+The constraint is that the linear parts are equal, the angular parts
+are equal, and the log-scale parts are equal.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_20[] =
 R"doc(Equality operator that returns an equality constraint for two twists.
 
 The constraint is that the linear parts are equal and the angular
@@ -6083,7 +6781,22 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_18[] =
+constexpr char mkd_doc_slp_operator_eq_21[] =
+R"doc(Equality operator that returns an equality constraint for two twists.
+
+The constraint is that the linear parts are equal and the angular
+parts are equal.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_22[] =
 R"doc(Equality operator that returns an equality constraint for two unit
 vectors.
 
@@ -6104,7 +6817,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_19[] =
+constexpr char mkd_doc_slp_operator_eq_23[] =
 R"doc(Equality operator that returns an equality constraint for a unit
 vector and a constant direction.
 
@@ -6120,7 +6833,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_20[] =
+constexpr char mkd_doc_slp_operator_eq_24[] =
 R"doc(Equality operator that returns an equality constraint for a constant
 direction and a unit vector.
 
@@ -6519,30 +7232,122 @@ Precondition:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_19[] =
-R"doc(Scales a twist.
+R"doc(Transforms a 2D point.
+
+The result is sRp + t, where p is the point, and s, R, and t are the
+similarity transform's scale, rotation, and translation.
 
 Args:
-    lhs: The twist.
-    rhs: The factor.
+    lhs: The similarity transform.
+    rhs: The point.
 
 Returns:
-    The scaled twist.
+    The transformed point.
+
+Precondition:
+    rhs is 2D.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_20[] =
-R"doc(Scales a twist.
+R"doc(Composes two similarity transforms.
+
+lhs * rhs transforms by rhs, then by lhs. If rhs is a similarity
+transform in lhs's frame, the result is that transform in lhs's parent
+frame.
 
 Args:
-    lhs: The factor.
-    rhs: The twist.
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
 
 Returns:
-    The scaled twist.
+    The composed similarity transform.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_21[] =
+R"doc(Transforms a 3D point.
+
+The result is sRp + t, where p is the point, and s, R, and t are the
+similarity transform's scale, rotation, and translation.
+
+Args:
+    lhs: The similarity transform.
+    rhs: The point.
+
+Returns:
+    The transformed point.
+
+Precondition:
+    rhs is 3D.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_22[] =
+R"doc(Composes two similarity transforms.
+
+lhs * rhs transforms by rhs, then by lhs. If rhs is a similarity
+transform in lhs's frame, the result is that transform in lhs's parent
+frame.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The composed similarity transform.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_23[] =
+R"doc(Scales a similarity twist.
+
+Args:
+    lhs: The similarity twist.
+    rhs: The factor.
+
+Returns:
+    The scaled similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_24[] =
+R"doc(Scales a similarity twist.
+
+Args:
+    lhs: The factor.
+    rhs: The similarity twist.
+
+Returns:
+    The scaled similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_25[] =
+R"doc(Scales a similarity twist.
+
+Args:
+    lhs: The similarity twist.
+    rhs: The factor.
+
+Returns:
+    The scaled similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_26[] =
+R"doc(Scales a similarity twist.
+
+Args:
+    lhs: The factor.
+    rhs: The similarity twist.
+
+Returns:
+    The scaled similarity twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_27[] =
 R"doc(Scales a twist.
 
 Args:
@@ -6554,7 +7359,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_22[] =
+constexpr char mkd_doc_slp_operator_mul_28[] =
 R"doc(Scales a twist.
 
 Args:
@@ -6566,7 +7371,31 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_23[] =
+constexpr char mkd_doc_slp_operator_mul_29[] =
+R"doc(Scales a twist.
+
+Args:
+    lhs: The twist.
+    rhs: The factor.
+
+Returns:
+    The scaled twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_30[] =
+R"doc(Scales a twist.
+
+Args:
+    lhs: The factor.
+    rhs: The twist.
+
+Returns:
+    The scaled twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_31[] =
 R"doc(Multiplication operator.
 
 Args:
@@ -6578,7 +7407,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_24[] =
+constexpr char mkd_doc_slp_operator_mul_32[] =
 R"doc(Multiplication operator.
 
 Args:
@@ -6590,7 +7419,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_25[] =
+constexpr char mkd_doc_slp_operator_mul_33[] =
 R"doc(Multiplication operator.
 
 Args:
@@ -6602,7 +7431,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_26[] =
+constexpr char mkd_doc_slp_operator_mul_34[] =
 R"doc(Multiplication operator.
 
 Args:
@@ -6699,7 +7528,7 @@ Precondition:
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_6[] =
-R"doc(Subtracts two twists.
+R"doc(Subtracts two similarity twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -6711,18 +7540,18 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_7[] =
-R"doc(Negates a twist.
+R"doc(Negates a similarity twist.
 
 Args:
-    twist: The twist.
+    twist: The similarity twist.
 
 Returns:
-    The negated twist.
+    The negated similarity twist.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_8[] =
-R"doc(Subtracts two twists.
+R"doc(Subtracts two similarity twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -6734,29 +7563,18 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_9[] =
-R"doc(Negates a twist.
+R"doc(Negates a similarity twist.
 
 Args:
-    twist: The twist.
+    twist: The similarity twist.
 
 Returns:
-    The negated twist.
+    The negated similarity twist.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_10[] =
-R"doc(Unary minus operator.
-
-Args:
-    v: The vector.
-
-Returns:
-    The negated vector, which is also unit-length.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_sub_11[] =
-R"doc(Subtraction operator.
+R"doc(Subtracts two twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -6767,8 +7585,19 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_operator_sub_11[] =
+R"doc(Negates a twist.
+
+Args:
+    twist: The twist.
+
+Returns:
+    The negated twist.
+
+)doc";
+
 constexpr char mkd_doc_slp_operator_sub_12[] =
-R"doc(Subtraction operator.
+R"doc(Subtracts two twists.
 
 Args:
     lhs: Operator left-hand side.
@@ -6780,6 +7609,52 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_sub_13[] =
+R"doc(Negates a twist.
+
+Args:
+    twist: The twist.
+
+Returns:
+    The negated twist.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_14[] =
+R"doc(Unary minus operator.
+
+Args:
+    v: The vector.
+
+Returns:
+    The negated vector, which is also unit-length.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_15[] =
+R"doc(Subtraction operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The difference.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_16[] =
+R"doc(Subtraction operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The difference.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_sub_17[] =
 R"doc(Subtraction operator.
 
 Args:

@@ -31,6 +31,8 @@
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/autodiff/rotation2.hpp"
 #include "sleipnir/autodiff/rotation3.hpp"
+#include "sleipnir/autodiff/similarity2.hpp"
+#include "sleipnir/autodiff/similarity3.hpp"
 #include "sleipnir/autodiff/unit_vector.hpp"
 #include "sleipnir/optimization/manifold/manifold.hpp"
 #include "sleipnir/optimization/manifold/manifold_point.hpp"
@@ -434,6 +436,96 @@ class Problem {
     auto translation = real_parameter(3);
     auto rotation = rotation3_parameter();
     return Pose3{std::move(translation), std::move(rotation)};
+  }
+
+  /// Creates a 2D similarity transform decision variable in the optimization
+  /// problem.
+  ///
+  /// 2D similarity transform decision variables have an initial value of the
+  /// identity.
+  ///
+  /// @return A 2D similarity transform of decision variables in the
+  ///     optimization problem.
+  [[nodiscard]]
+  Similarity2<Scalar> similarity2_decision_variable() {
+    // The solver steps over ℝ² × SO(2) × ℝ: it adds the step to the translation
+    // and log scale and moves the rotation along SO(2) independently. It
+    // doesn't move the transform along Sim(2) twists. Both reach the same
+    // transforms; only the path of the iterates differs.
+    //
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto translation = real_decision_variable(2);
+    auto rotation = rotation2_decision_variable();
+    auto log_scale = real_decision_variable();
+    return Similarity2{std::move(translation), std::move(rotation),
+                       std::move(log_scale)};
+  }
+
+  /// Creates a 2D similarity transform parameter in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// 2D similarity transform parameters have an initial value of the identity.
+  /// Set their values through translation(), rotation(), and log_scale().
+  ///
+  /// @return A 2D similarity transform of parameters in the optimization
+  ///     problem.
+  [[nodiscard]]
+  Similarity2<Scalar> similarity2_parameter() {
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto translation = real_parameter(2);
+    auto rotation = rotation2_parameter();
+    auto log_scale = real_parameter();
+    return Similarity2{std::move(translation), std::move(rotation),
+                       std::move(log_scale)};
+  }
+
+  /// Creates a 3D similarity transform decision variable in the optimization
+  /// problem.
+  ///
+  /// 3D similarity transform decision variables have an initial value of the
+  /// identity.
+  ///
+  /// @return A 3D similarity transform of decision variables in the
+  ///     optimization problem.
+  [[nodiscard]]
+  Similarity3<Scalar> similarity3_decision_variable() {
+    // The solver steps over ℝ³ × SO(3) × ℝ: it adds the step to the translation
+    // and log scale and moves the rotation along SO(3) independently. It
+    // doesn't move the transform along Sim(3) twists. Both reach the same
+    // transforms; only the path of the iterates differs.
+    //
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto translation = real_decision_variable(3);
+    auto rotation = rotation3_decision_variable();
+    auto log_scale = real_decision_variable();
+    return Similarity3{std::move(translation), std::move(rotation),
+                       std::move(log_scale)};
+  }
+
+  /// Creates a 3D similarity transform parameter in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// 3D similarity transform parameters have an initial value of the identity.
+  /// Set their values through translation(), rotation(), and log_scale().
+  ///
+  /// @return A 3D similarity transform of parameters in the optimization
+  ///     problem.
+  [[nodiscard]]
+  Similarity3<Scalar> similarity3_parameter() {
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto translation = real_parameter(3);
+    auto rotation = rotation3_parameter();
+    auto log_scale = real_parameter();
+    return Similarity3{std::move(translation), std::move(rotation),
+                       std::move(log_scale)};
   }
 
   /// Creates a decision variable on a manifold in the optimization problem.

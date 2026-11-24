@@ -20,6 +20,8 @@
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
+#include <sleipnir/autodiff/similarity2.hpp>
+#include <sleipnir/autodiff/similarity3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/manifold/manifold.hpp>
 #include <sleipnir/optimization/problem.hpp>
@@ -173,6 +175,12 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
           DOC(slp, Problem, pose2_decision_variable));
   cls.def("pose3_decision_variable", &Problem<double>::pose3_decision_variable,
           DOC(slp, Problem, pose3_decision_variable));
+  cls.def("similarity2_decision_variable",
+          &Problem<double>::similarity2_decision_variable,
+          DOC(slp, Problem, similarity2_decision_variable));
+  cls.def("similarity3_decision_variable",
+          &Problem<double>::similarity3_decision_variable,
+          DOC(slp, Problem, similarity3_decision_variable));
   cls.def(
       "manifold_decision_variable",
       [](Problem<double>& self, const Manifold<double>& manifold, int rows,
@@ -231,6 +239,10 @@ Precondition:
           DOC(slp, Problem, pose2_parameter));
   cls.def("pose3_parameter", &Problem<double>::pose3_parameter,
           DOC(slp, Problem, pose3_parameter));
+  cls.def("similarity2_parameter", &Problem<double>::similarity2_parameter,
+          DOC(slp, Problem, similarity2_parameter));
+  cls.def("similarity3_parameter", &Problem<double>::similarity3_parameter,
+          DOC(slp, Problem, similarity3_parameter));
   cls.def(
       "manifold_parameter",
       [](Problem<double>& self, const Manifold<double>& manifold, int rows,
