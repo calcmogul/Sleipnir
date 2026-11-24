@@ -447,6 +447,8 @@ Decision variables created with the following functions lie on a manifold M embe
 | `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
 | `Problem::pose2_decision_variable()`        | SE(2), as ℝ² × SO(2)           |
 | `Problem::pose3_decision_variable()`        | SE(3), as ℝ³ × SO(3)           |
+| `Problem::similarity2_decision_variable()`  | Sim(2), as ℝ² × SO(2) × ℝ      |
+| `Problem::similarity3_decision_variable()`  | Sim(3), as ℝ³ × SO(3) × ℝ      |
 | `Problem::manifold_decision_variable(M, …)` | M, any `Manifold`              |
 
 ### Retractions
@@ -547,6 +549,10 @@ which is the geodesic distance 2θ times the unit rotation axis. 2θ/n is evalua
 
 Poses use the product retraction (t + pₜ, R_r(p_r)), where t is the translation, r is the rotation (z for SE(2) and q for SE(3)), and pₜ and p_r are the translation and rotation parts of p. The translation is Euclidean, and the rotation uses its SO(2) or SO(3) retraction.
 
+#### Sim(2) and Sim(3)
+
+Similarity transforms store a log scale σ, with scale s = exp(σ), and use the product retraction (t + pₜ, R_r(p_r), σ + p_σ), where p_σ is the log scale part of p. Like the translation, the log scale is Euclidean.
+
 ### Constraints on manifold variables
 
 `operator==` on `UnitVector`, `Rotation2`, `Rotation3`, `Pose2`, and `Pose3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
@@ -581,6 +587,30 @@ with θ = φ in SE(2), θ = ‖φ‖ in SE(3), and Φ the cross product matrix o
 which are equations (135) and (85) of [^5] with their coefficients simplified.
 
 The coefficients are 0/0 at θ = 0, and computing them through θ = √(θ²) makes their derivatives infinite there, so they're evaluated as power series in θ² for θ² < 1 and in closed form otherwise. With 11 terms, each series' truncation error is below ε.
+
+`SimilarityTwist2::exp()`/`SimilarityTwist3::exp()` and `Similarity2::log()`/`Similarity3::log()` are the exponential and logarithm maps of Sim(2) and Sim(3). A similarity twist (ρ, φ, σ) with linear part ρ, angular part φ, and log-scale part σ maps to the similarity transform with rotation exp(φ), log scale σ, and translation Wρ, where W = ∫₀¹ e^(σt) R(tφ) dt is
+
+```
+  Sim(2): W = f(λ) as a complex number, f(λ) = (e^λ − 1)/λ, λ = σ + iθ
+  Sim(3): W = A I + B Φ + C Φ²
+```
+
+with
+
+```
+  A = ∫₀¹ e^(σt) dt = (e^σ − 1)/σ
+  B = 1/θ ∫₀¹ e^(σt) sin θt dt
+  C = 1/θ² ∫₀¹ e^(σt) (1 − cos θt) dt
+```
+
+In 2D, f(λ) = A − θ²C + iθB. In 3D, W scales the rotation axis by A and multiplies the plane perpendicular to it by f(λ), so
+
+```
+  Sim(2): ρ = conj(f) t/|f|²
+  Sim(3): W⁻¹ = I/A − B/|f|² Φ + (B² − Re(f) C)/(A|f|²) Φ²
+```
+
+f(λ) is nonzero for θ in [0, π], and A is positive, so both inverses exist. A, B, and C are evaluated as power series in σ and θ² for σ² + θ² < 1, using the recurrences of λⁿ's real and imaginary parts so no term divides by θ. Otherwise, they're evaluated in closed form, with C written as (A − Re f)/θ² for θ² ≥ σ² and with a σ denominator otherwise, so neither divides by a small quantity. A itself is a power series in σ for σ² < 1. With 20 terms, each series' truncation error is below ε.
 
 ## Works cited
 
