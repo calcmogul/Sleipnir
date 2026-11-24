@@ -374,6 +374,47 @@ A similarity transform adds a scale s > 0 to a pose. It maps a point p to sRp + 
 
 Similarity twists add a log-scale rate to a twist: `SimilarityTwist2(linear, angular, log_scale)` and `SimilarityTwist3(linear, angular, log_scale)`. `exp()` and `log()` map between them and similarity transforms like they do for poses.
 
+### Example
+
+A single camera can't observe absolute scale. Monocular visual odometry therefore estimates each keyframe at a scale that drifts over time. [monocular_loop_closure](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/monocular_loop_closure) corrects the drift with a pose graph of `Similarity3` keyframes. Each edge's error is the similarity twist from its measurement to the estimated relative transform. The cost weights each error by the measurement noise. `squared_norm(v)` is vᵀv.
+
+<div class="lang-cpp">
+
+```cpp
+slp::Real J = 0.0;
+for (const auto& [i, j, measurement] : edges) {
+  auto error = world2keyframe[j]
+                   .relative_to(world2keyframe[i])
+                   .relative_to(measurement)
+                   .log();
+  J += squared_norm(error.linear()) / (σ_linear * σ_linear) +
+       squared_norm(error.angular()) / (σ_angular * σ_angular) +
+       error.log_scale() * error.log_scale() / (σ_log_scale * σ_log_scale);
+}
+problem.minimize(J);
+```
+
+</div>
+<div class="lang-py">
+
+```py
+J = Real(0.0)
+for i, j, measurement in edges:
+    error = (
+        world2keyframe[j].relative_to(world2keyframe[i]).relative_to(measurement)
+    ).log()
+    J += (
+        squared_norm(error.linear()) / σ_linear**2
+        + squared_norm(error.angular()) / σ_angular**2
+        + error.log_scale() ** 2 / σ_log_scale**2
+    )
+problem.minimize(J)
+```
+
+</div>
+
+A pose graph in SE(3) can only spread the loop closure's error over positions and rotations. That bends the trajectory. With a scale per keyframe, the drift spreads over the trajectory instead, and the trajectory's shape is recovered.
+
 ## What the solver sees
 
 Each iteration, the solver builds the Newton step in the *tangent space*. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
