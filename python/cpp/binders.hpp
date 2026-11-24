@@ -14,6 +14,7 @@
 #include <sleipnir/autodiff/submatrix.hpp>
 #include <sleipnir/autodiff/translation2.hpp>
 #include <sleipnir/autodiff/translation3.hpp>
+#include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/ocp.hpp>
 #include <sleipnir/optimization/ocp/dynamics_type.hpp>
 #include <sleipnir/optimization/ocp/timestep_method.hpp>
@@ -38,6 +39,8 @@ void bind_complex_matrix(nb::module_& autodiff,
                          nb::class_<ComplexMatrix<double>>& cls);
 void bind_complex_submatrix(nb::module_& autodiff,
                             nb::class_<Submatrix<ComplexMatrix<double>>>& cls);
+void bind_unit_vector(nb::module_& autodiff,
+                      nb::class_<UnitVector<double>>& cls);
 void bind_translation2(nb::class_<Translation2<double>>& cls);
 void bind_translation3(nb::class_<Translation3<double>>& cls);
 

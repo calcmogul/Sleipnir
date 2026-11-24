@@ -381,7 +381,8 @@ void bind_real_matrix(nb::module_& autodiff,
   cls.def_static("constant", &RealMatrix<double>::constant, "rows"_a, "cols"_a,
                  "constant"_a, DOC(slp, Matrix, constant));
 
-  // Comparison operators
+  // Comparison operators. Like C++'s, which are templates, they don't apply
+  // implicit conversions to matrix operands.
   def_real_scalar_comparisons(cls);
   cls.def(
       "__eq__",
@@ -390,11 +391,18 @@ void bind_real_matrix(nb::module_& autodiff,
       },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
   for_each_type<nb::detail::self_t, int, Real<double>>([&]<typename T> {
-    cls.def(nb::self == T(), "rhs"_a, DOC(slp, operator, eq, 9));
-    cls.def(nb::self < T(), "rhs"_a, DOC(slp, operator, lt));
-    cls.def(nb::self <= T(), "rhs"_a, DOC(slp, operator, le));
-    cls.def(nb::self > T(), "rhs"_a, DOC(slp, operator, gt));
-    cls.def(nb::self >= T(), "rhs"_a, DOC(slp, operator, ge));
+    auto rhs = [] {
+      if constexpr (std::same_as<nb::detail::self_t, T>) {
+        return "rhs"_a.noconvert();
+      } else {
+        return "rhs"_a;
+      }
+    }();
+    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 9));
+    cls.def(nb::self < T(), rhs, DOC(slp, operator, lt));
+    cls.def(nb::self <= T(), rhs, DOC(slp, operator, le));
+    cls.def(nb::self > T(), rhs, DOC(slp, operator, gt));
+    cls.def(nb::self >= T(), rhs, DOC(slp, operator, ge));
     if constexpr (!std::same_as<nb::detail::self_t, T>) {
       cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 9));
       cls.def(T() < nb::self, "rhs"_a, DOC(slp, operator, lt));
