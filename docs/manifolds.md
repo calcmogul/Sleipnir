@@ -258,6 +258,48 @@ Like a distance, the angle ‖e‖ is cone-shaped at zero, so the constraint com
 
 A unit vector in ℝⁿ lies on the sphere Sⁿ⁻¹. The sphere has n − 1 degrees of freedom. Normals, directions, and bearings are unit vectors. The solver steps along the sphere's tangent plane at the current value, then scales the result back to unit length.
 
+### Example
+
+[plane_fitting](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/plane_fitting) fits the plane nᵀp = d to a depth camera's points on the floor. n is the plane's unit normal. A robust cost ignores points on a box sitting on the floor. A constraint keeps the normal within 15° of vertical.
+
+<div class="lang-cpp">
+
+```cpp
+auto n = problem.unit_vector_decision_variable(3);
+n.set_value(Eigen::Vector3d{0.0, 0.0, 1.0});
+auto d = problem.real_decision_variable();
+
+constexpr double c = 0.02;
+slp::Real J = 0.0;
+for (const auto& p : points) {
+  auto r = n.dot(p) - d;
+  J += c * c * slp::log(1.0 + r * r / (c * c));
+}
+problem.minimize(J);
+
+problem.subject_to(n[2] >= std::cos(15.0 * std::numbers::pi / 180.0));
+```
+
+</div>
+<div class="lang-py">
+
+```py
+n = problem.unit_vector_decision_variable(3)
+n.set_value(np.array([0.0, 0.0, 1.0]))
+d = problem.real_decision_variable()
+
+c = 0.02
+J = Real(0.0)
+for p in points:
+    r = n.dot(p) - d
+    J += c**2 * log(1 + r**2 / c**2)
+problem.minimize(J)
+
+problem.subject_to(n[2] >= math.cos(math.radians(15)))
+```
+
+</div>
+
 ### Comparing unit vectors
 
 `==` constrains a unit vector equal to another unit vector or a constant direction. It constrains the n − 1 components of their difference along the sphere. These components are zero only when the vectors are equal. Constraining all n elements equal would give n equations for n − 1 degrees of freedom, so the constraints would be redundant.
