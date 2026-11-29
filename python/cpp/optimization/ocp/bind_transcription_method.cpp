@@ -17,6 +17,8 @@ void bind_transcription_method(nb::enum_<TranscriptionMethod>& e) {
           DOC(slp, TranscriptionMethod, DIRECT_COLLOCATION));
   e.value("SINGLE_SHOOTING", TranscriptionMethod::SINGLE_SHOOTING,
           DOC(slp, TranscriptionMethod, SINGLE_SHOOTING));
+  e.value("RADAU_COLLOCATION", TranscriptionMethod::RADAU_COLLOCATION,
+          DOC(slp, TranscriptionMethod, RADAU_COLLOCATION));
 }
 
 }  // namespace slp
