@@ -16,7 +16,11 @@ enum class TranscriptionMethod : uint8_t {
   DIRECT_COLLOCATION,
   /// States depend explicitly as a function of all previous states and all
   /// previous inputs.
-  SINGLE_SHOOTING
+  SINGLE_SHOOTING,
+  /// The trajectory is modeled as a series of cubic polynomials, one per step,
+  /// that satisfy the dynamics at the step's three Radau IIA collocation
+  /// points with the step's input held constant.
+  RADAU_COLLOCATION
 };
 
 }  // namespace slp

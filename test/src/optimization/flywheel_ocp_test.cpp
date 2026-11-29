@@ -155,6 +155,9 @@ TEMPLATE_TEST_CASE("OCP - Flywheel (explicit)", "[OCP]", SCALAR_TYPES) {
   flywheel_test<T>("OCP - Flywheel (explicit) single-shooting", A, B, f_ode,
                    slp::DynamicsType::EXPLICIT_ODE,
                    slp::TranscriptionMethod::SINGLE_SHOOTING);
+  flywheel_test<T>("OCP - Flywheel (explicit) Radau collocation", A, B, f_ode,
+                   slp::DynamicsType::EXPLICIT_ODE,
+                   slp::TranscriptionMethod::RADAU_COLLOCATION);
 }
 
 TEMPLATE_TEST_CASE("OCP - Flywheel (discrete)", "[OCP]", SCALAR_TYPES) {

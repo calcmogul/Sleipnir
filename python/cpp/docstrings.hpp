@@ -501,25 +501,34 @@ constexpr char mkd_doc_slp_OCP[] =
 R"doc(This class allows the user to pose and solve a constrained optimal
 control problem (OCP) in a variety of ways.
 
-The system is transcripted by one of three methods (direct
-transcription, direct collocation, or single-shooting) and additional
-constraints can be added.
+The system is transcripted by one of four methods (direct
+transcription, direct collocation, single-shooting, or Radau
+collocation) and additional constraints can be added.
 
 In direct transcription, each state is a decision variable constrained
 to the integrated dynamics of the previous state. In direct
 collocation, the trajectory is modeled as a series of cubic
 polynomials where the centerpoint slope is constrained. In single-
 shooting, states depend explicitly as a function of all previous
-states and all previous inputs.
+states and all previous inputs. In Radau collocation, the trajectory
+within each step is modeled as a cubic polynomial that satisfies the
+dynamics at the step's three Radau IIA collocation points, with the
+step's input held constant.
 
-Explicit ODEs are integrated using RK4.
+Direct transcription and single-shooting integrate explicit ODEs using
+RK4, which is unstable when the timestep exceeds about 2.8 times the
+system's fastest time constant. Radau collocation is stable for any
+timestep and damps modes too fast for the timestep to resolve, so it
+suits stiff systems, like a motor whose current settles much faster
+than its velocity.
 
 For explicit ODEs, the function must be in the form dx/dt = f(t, x,
 u). For discrete state transition functions, the function must be in
 the form xₖ₊₁ = f(t, xₖ, uₖ).
 
-Direct collocation requires an explicit ODE. Direct transcription and
-single-shooting can use either an ODE or state transition function.
+Direct collocation and Radau collocation require an explicit ODE.
+Direct transcription and single-shooting can use either an ODE or
+state transition function.
 
 https://underactuated.mit.edu/trajopt.html goes into more detail on
 each transcription method.
@@ -630,6 +639,8 @@ Args:
 
 )doc";
 
+constexpr char mkd_doc_slp_OCP_constrain_radau_collocation[] = R"doc(Applies Radau collocation dynamics constraints.)doc";
+
 constexpr char mkd_doc_slp_OCP_constrain_single_shooting[] = R"doc(Applies single shooting dynamics constraints.)doc";
 
 constexpr char mkd_doc_slp_OCP_dt[] =
@@ -656,6 +667,11 @@ constexpr char mkd_doc_slp_OCP_for_each_step[] =
 R"doc(Sets the constraint evaluation function. This function is called
 `num_steps+1` times, with the corresponding state and input Matrices.
 
+With Radau collocation, it's also called at the two interior
+collocation points of each step, in time order, with the collocation
+polynomial's state and the step's input, so state constraints also
+hold at those points.
+
 Args:
     callback: The callback f(x, u) where x is the state and u is the
               input vector.
@@ -665,6 +681,12 @@ Args:
 constexpr char mkd_doc_slp_OCP_for_each_step_2[] =
 R"doc(Sets the constraint evaluation function. This function is called
 `num_steps+1` times, with the corresponding state and input Matrices.
+
+With Radau collocation, it's also called at the two interior
+collocation points of each step, in time order, with the collocation
+point's time, the collocation polynomial's state, the step's input,
+and the step's timestep duration, so state constraints also hold at
+those points.
 
 Args:
     callback: The callback f(t, x, u, dt) where t is time, x is the
@@ -693,7 +715,17 @@ constexpr char mkd_doc_slp_OCP_m_dynamics_type[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_OCP_m_num_steps[] = R"doc()doc";
 
+constexpr char mkd_doc_slp_OCP_m_stage_X[] = R"doc()doc";
+
 constexpr char mkd_doc_slp_OCP_m_transcription_method[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_OCP_radau_collocation_points[] =
+R"doc(Returns the three-stage Radau IIA collocation points on [0, 1].
+
+Returns:
+    The collocation points.
+
+)doc";
 
 constexpr char mkd_doc_slp_OCP_rk4[] =
 R"doc(Performs 4th order Runge-Kutta integration of dx/dt = f(t, x, u) for
@@ -2601,6 +2633,11 @@ centerpoint slope is constrained.)doc";
 constexpr char mkd_doc_slp_TranscriptionMethod_DIRECT_TRANSCRIPTION[] =
 R"doc(Each state is a decision variable constrained to the integrated
 dynamics of the previous state.)doc";
+
+constexpr char mkd_doc_slp_TranscriptionMethod_RADAU_COLLOCATION[] =
+R"doc(The trajectory is modeled as a series of cubic polynomials, one per
+step, that satisfy the dynamics at the step's three Radau IIA
+collocation points with the step's input held constant.)doc";
 
 constexpr char mkd_doc_slp_TranscriptionMethod_SINGLE_SHOOTING[] =
 R"doc(States depend explicitly as a function of all previous states and all
