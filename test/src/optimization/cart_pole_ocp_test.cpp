@@ -1,16 +1,21 @@
 // Copyright (c) Sleipnir contributors
 
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <numbers>
+#include <string_view>
 
 #include <Eigen/Core>
+#include <Eigen/LU>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
+#include <sleipnir/autodiff/jacobian.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/real_matrix.hpp>
 #include <sleipnir/optimization/ocp.hpp>
@@ -28,9 +33,59 @@
 #include "scalar_types.hpp"
 #include "tolerance.hpp"
 
-TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
-  using T = TestType;
+/// Returns the state after one step of the three-stage Radau IIA method.
+///
+/// @param f The dynamics dx/dt = f(x, u).
+/// @param x The initial state.
+/// @param u The input held constant over the step.
+/// @param h The step duration.
+template <typename T, typename F>
+Eigen::Vector4<T> radau_iia_step(F&& f, const Eigen::Vector4<T>& x,
+                                 const Eigen::Vector<T, 1>& u, T h) {
+  using std::sqrt;
 
+  const T s6 = sqrt(T(6));
+
+  // Butcher tableau coefficients
+  const Eigen::Matrix3<T> A{
+      {(T(88) - T(7) * s6) / T(360), (T(296) - T(169) * s6) / T(1800),
+       (T(-2) + T(3) * s6) / T(225)},
+      {(T(296) + T(169) * s6) / T(1800), (T(88) + T(7) * s6) / T(360),
+       (T(-2) - T(3) * s6) / T(225)},
+      {(T(16) - s6) / T(36), (T(16) + s6) / T(36), T(1) / T(9)}};
+
+  // Solve the stage equations Yᵢ = x + h Σⱼ aᵢⱼ f(Yⱼ) with Newton's method
+  slp::RealMatrix<T> Y{12};
+  Y.set_value(x.replicate(3, 1));
+
+  slp::RealMatrix<T> r{12};
+  for (int i = 0; i < 3; ++i) {
+    slp::RealMatrix<T> r_i = Y.segment(4 * i, 4) - x;
+    for (int j = 0; j < 3; ++j) {
+      r_i -= h * A(i, j) * f(Y.segment(4 * j, 4), u);
+    }
+    r.segment(4 * i, 4) = r_i;
+  }
+
+  slp::Jacobian J{r, Y};
+
+  for (int iter = 0; iter < 50; ++iter) {
+    Eigen::Vector<T, 12> r_value = r.value();
+    if (r_value.template lpNorm<Eigen::Infinity>() <
+        std::numeric_limits<T>::epsilon() * T(100)) {
+      break;
+    }
+
+    Eigen::Matrix<T, 12, 12> J_value = J.value().toDense();
+    Y.set_value(Y.value() - J_value.partialPivLu().solve(r_value));
+  }
+
+  return Y.segment(8, 4).value();
+}
+
+template <typename T>
+void cart_pole_test(std::string_view test_name,
+                    slp::TranscriptionMethod transcription_method) {
   slp::scope_exit exit{
       [] { CHECK(slp::global_pool_resource().blocks_in_use() == 0u); }};
 
@@ -47,7 +102,7 @@ TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
   slp::OCP<T> problem(4, 1, dt, N, CartPoleUtil<T>::dynamics_variable,
                       slp::DynamicsType::EXPLICIT_ODE,
                       slp::TimestepMethod::VARIABLE_SINGLE,
-                      slp::TranscriptionMethod::DIRECT_COLLOCATION);
+                      transcription_method);
 
   // x = [q, q̇]ᵀ = [x, θ, ẋ, θ̇]ᵀ
   auto X = problem.X();
@@ -107,12 +162,33 @@ TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
     CHECK(U.value(0, k) >= -u_max - solution_tolerance<T>(1));
     CHECK(U.value(0, k) <= u_max + solution_tolerance<T>(1));
 
+    constexpr auto f = &CartPoleUtil<T>::dynamics_scalar;
+    T h = problem.dt().value(0, k);
+
+    if (transcription_method == slp::TranscriptionMethod::RADAU_COLLOCATION) {
+      // Dynamics constraints
+      //
+      // Radau collocation's state at the end of a step equals one step of the
+      // three-stage Radau IIA method with the step's input held constant.
+      Eigen::Vector4<T> x_begin = X.col(k).value();
+      Eigen::Vector4<T> x_end = X.col(k + 1).value();
+      Eigen::Vector<T, 1> u = U.col(k).value();
+
+      Eigen::Vector4<T> expected_x_end =
+          radau_iia_step(CartPoleUtil<T>::dynamics_variable, x_begin, u, h);
+      for (int row = 0; row < x_end.rows(); ++row) {
+        INFO(std::format("  x({}) @ k = {}", row, k));
+        CHECK_THAT(x_end[row],
+                   WithinAbs(expected_x_end[row], solution_tolerance<T>(1)));
+      }
+
+      continue;
+    }
+
     // Dynamics constraints
     //
     // Direct collocation constrains the system dynamics at the midpoint of a
     // cubic Hermite spline through each pair of adjacent states.
-    constexpr auto f = &CartPoleUtil<T>::dynamics_scalar;
-    T h = problem.dt().value(0, k);
     Eigen::Vector4<T> x_begin = X.col(k).value();
     Eigen::Vector4<T> x_end = X.col(k + 1).value();
     Eigen::Vector<T, 1> u_begin = U.col(k).value();
@@ -144,7 +220,7 @@ TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
   CHECK_THAT(X.value(3, N), WithinAbs(x_final[3], solution_tolerance<T>(1)));
 
   // Log states for offline viewing
-  std::ofstream states{"OCP - Cart-pole states.csv"};
+  std::ofstream states{std::format("{} states.csv", test_name)};
   if (states.is_open()) {
     states << "Time (s),Cart position (m),Pole angle (rad),Cart velocity (m/s),"
               "Pole angular velocity (rad/s)\n";
@@ -159,7 +235,7 @@ TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
   }
 
   // Log inputs for offline viewing
-  std::ofstream inputs{"OCP - Cart-pole inputs.csv"};
+  std::ofstream inputs{std::format("{} inputs.csv", test_name)};
   if (inputs.is_open()) {
     inputs << "Time (s),Cart force (N)\n";
 
@@ -170,4 +246,16 @@ TEMPLATE_TEST_CASE("OCP - Cart-pole", "[OCP]", SCALAR_TYPES) {
       time += problem.dt().value(0, k);
     }
   }
+}
+
+TEMPLATE_TEST_CASE("OCP - Cart-pole: direct collocation", "[OCP]",
+                   SCALAR_TYPES) {
+  cart_pole_test<TestType>("OCP - Cart-pole direct collocation",
+                           slp::TranscriptionMethod::DIRECT_COLLOCATION);
+}
+
+TEMPLATE_TEST_CASE("OCP - Cart-pole: Radau collocation", "[OCP]",
+                   SCALAR_TYPES) {
+  cart_pole_test<TestType>("OCP - Cart-pole Radau collocation",
+                           slp::TranscriptionMethod::RADAU_COLLOCATION);
 }

@@ -5,7 +5,9 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 #include "sleipnir/autodiff/expression_type.hpp"
@@ -26,24 +28,32 @@ namespace slp {
 /// This class allows the user to pose and solve a constrained optimal control
 /// problem (OCP) in a variety of ways.
 ///
-/// The system is transcripted by one of three methods (direct transcription,
-/// direct collocation, or single-shooting) and additional constraints can be
-/// added.
+/// The system is transcripted by one of four methods (direct transcription,
+/// direct collocation, single-shooting, or Radau collocation) and additional
+/// constraints can be added.
 ///
 /// In direct transcription, each state is a decision variable constrained to
 /// the integrated dynamics of the previous state. In direct collocation, the
 /// trajectory is modeled as a series of cubic polynomials where the centerpoint
 /// slope is constrained. In single-shooting, states depend explicitly as a
-/// function of all previous states and all previous inputs.
+/// function of all previous states and all previous inputs. In Radau
+/// collocation, the trajectory within each step is modeled as a cubic
+/// polynomial that satisfies the dynamics at the step's three Radau IIA
+/// collocation points, with the step's input held constant.
 ///
-/// Explicit ODEs are integrated using RK4.
+/// Direct transcription and single-shooting integrate explicit ODEs using RK4,
+/// which is unstable when the timestep exceeds about 2.8 times the system's
+/// fastest time constant. Radau collocation is stable for any timestep and
+/// damps modes too fast for the timestep to resolve, so it suits stiff
+/// systems, like a motor whose current settles much faster than its velocity.
 ///
 /// For explicit ODEs, the function must be in the form dx/dt = f(t, x, u).
 /// For discrete state transition functions, the function must be in the form
 /// xₖ₊₁ = f(t, xₖ, uₖ).
 ///
-/// Direct collocation requires an explicit ODE. Direct transcription and
-/// single-shooting can use either an ODE or state transition function.
+/// Direct collocation and Radau collocation require an explicit ODE. Direct
+/// transcription and single-shooting can use either an ODE or state transition
+/// function.
 ///
 /// https://underactuated.mit.edu/trajopt.html goes into more detail on each
 /// transcription method.
@@ -159,6 +169,9 @@ class OCP : public Problem<Scalar> {
       m_X = RealMatrix<Scalar>{detail::empty, num_states, m_num_steps + 1};
       m_X.col(0) = this->parameter(num_states);
       constrain_single_shooting();
+    } else if (transcription_method == TranscriptionMethod::RADAU_COLLOCATION) {
+      m_X = this->real_decision_variable(num_states, m_num_steps + 1);
+      constrain_radau_collocation();
     }
   }
 
@@ -207,6 +220,11 @@ class OCP : public Problem<Scalar> {
   /// `num_steps+1` times, with the corresponding state and input
   /// Matrices.
   ///
+  /// With Radau collocation, it's also called at the two interior collocation
+  /// points of each step, in time order, with the collocation polynomial's
+  /// state and the step's input, so state constraints also hold at those
+  /// points.
+  ///
   /// @param callback The callback f(x, u) where x is the state and u is the
   ///     input vector.
   void for_each_step(const function_ref<void(const RealMatrix<Scalar>& x,
@@ -216,12 +234,25 @@ class OCP : public Problem<Scalar> {
       auto x = X().col(i);
       auto u = U().col(i);
       callback(x, u);
+
+      if (m_transcription_method == TranscriptionMethod::RADAU_COLLOCATION &&
+          i < m_num_steps) {
+        for (int j = 0; j < 2; ++j) {
+          auto x_stage = m_stage_X.col(2 * i + j);
+          callback(x_stage, u);
+        }
+      }
     }
   }
 
   /// Sets the constraint evaluation function. This function is called
   /// `num_steps+1` times, with the corresponding state and input
   /// Matrices.
+  ///
+  /// With Radau collocation, it's also called at the two interior collocation
+  /// points of each step, in time order, with the collocation point's time,
+  /// the collocation polynomial's state, the step's input, and the step's
+  /// timestep duration, so state constraints also hold at those points.
   ///
   /// @param callback The callback f(t, x, u, dt) where t is time, x is the
   ///     state vector, u is the input vector, and dt is the timestep duration.
@@ -236,6 +267,15 @@ class OCP : public Problem<Scalar> {
       auto u = U().col(i);
       auto dt = this->dt()[0, i];
       callback(time, x, u, dt);
+
+      if (m_transcription_method == TranscriptionMethod::RADAU_COLLOCATION &&
+          i < m_num_steps) {
+        auto c = radau_collocation_points();
+        for (int j = 0; j < 2; ++j) {
+          auto x_stage = m_stage_X.col(2 * i + j);
+          callback(time + c[j] * dt, x_stage, u, dt);
+        }
+      }
 
       time += dt;
     }
@@ -329,6 +369,19 @@ class OCP : public Problem<Scalar> {
   RealMatrix<Scalar> m_U;
   RealMatrix<Scalar> m_DT;
 
+  // States at the two interior collocation points of each step for Radau
+  // collocation, shaped (num_states)x(2 * num_steps)
+  RealMatrix<Scalar> m_stage_X;
+
+  /// Returns the three-stage Radau IIA collocation points on [0, 1].
+  ///
+  /// @return The collocation points.
+  static std::array<Scalar, 3> radau_collocation_points() {
+    using std::sqrt;
+    return {(Scalar(4) - sqrt(Scalar(6))) / Scalar(10),
+            (Scalar(4) + sqrt(Scalar(6))) / Scalar(10), Scalar(1)};
+  }
+
   /// Performs 4th order Runge-Kutta integration of dx/dt = f(t, x, u) for dt.
   ///
   /// @param f The function to integrate. It must take two arguments x and u.
@@ -379,6 +432,77 @@ class OCP : public Problem<Scalar> {
       auto u_c = Scalar(0.5) * (u_begin + u_end);
 
       this->subject_to(xdot_c == f(t_c, x_c, u_c, h));
+
+      time += h;
+    }
+  }
+
+  /// Applies Radau collocation dynamics constraints.
+  ///
+  /// @pre The dynamics type is explicit ODE.
+  void constrain_radau_collocation() {
+    slp_assert(m_dynamics_type == DynamicsType::EXPLICIT_ODE);
+
+    // The polynomial through the step's start state and the states at its
+    // three collocation points has derivative Σₘ Dⱼₘ xₘ / h at collocation
+    // point j, where D is the differentiation matrix of the Lagrange basis on
+    // the nodes {0, c₁, c₂, c₃} computed from barycentric weights
+    auto c = radau_collocation_points();
+    std::array<Scalar, 4> nodes{Scalar(0), c[0], c[1], c[2]};
+
+    std::array<Scalar, 4> weights;
+    for (int k = 0; k < 4; ++k) {
+      weights[k] = Scalar(1);
+      for (int m = 0; m < 4; ++m) {
+        if (m != k) {
+          weights[k] /= nodes[k] - nodes[m];
+        }
+      }
+    }
+
+    std::array<std::array<Scalar, 4>, 4> D;
+    for (int j = 0; j < 4; ++j) {
+      D[j][j] = Scalar(0);
+      for (int k = 0; k < 4; ++k) {
+        if (k != j) {
+          D[j][k] = weights[k] / weights[j] / (nodes[j] - nodes[k]);
+          D[j][j] -= D[j][k];
+        }
+      }
+    }
+
+    // Each interior collocation state is the line between the step's endpoint
+    // states plus a decision variable offset, so it starts at that line's
+    // value when the offset starts at zero
+    auto offsets = this->real_decision_variable(m_X.rows(), 2 * m_num_steps);
+    m_stage_X = RealMatrix<Scalar>{detail::empty, m_X.rows(), 2 * m_num_steps};
+
+    Real<Scalar> time{0};
+
+    for (int i = 0; i < m_num_steps; ++i) {
+      Real h = dt()[0, i];
+
+      auto x_begin = X().col(i);
+      auto x_end = X().col(i + 1);
+      auto u = U().col(i);
+
+      for (int j = 0; j < 2; ++j) {
+        m_stage_X.col(2 * i + j) = (Scalar(1) - c[j]) * x_begin + c[j] * x_end +
+                                   offsets.col(2 * i + j);
+      }
+
+      std::array<RealMatrix<Scalar>, 4> x_nodes{
+          x_begin, m_stage_X.col(2 * i), m_stage_X.col(2 * i + 1), x_end};
+
+      for (int j = 1; j < 4; ++j) {
+        RealMatrix<Scalar> h_xdot = D[j][0] * x_nodes[0];
+        for (int k = 1; k < 4; ++k) {
+          h_xdot += D[j][k] * x_nodes[k];
+        }
+
+        this->subject_to(h_xdot / h ==
+                         m_dynamics(time + c[j - 1] * h, x_nodes[j], u, h));
+      }
 
       time += h;
     }

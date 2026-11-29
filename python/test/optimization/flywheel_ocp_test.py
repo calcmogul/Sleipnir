@@ -135,6 +135,14 @@ def test_flywheel_explicit_ocp() -> None:
         DynamicsType.EXPLICIT_ODE,
         TranscriptionMethod.SINGLE_SHOOTING,
     )
+    flywheel_test(
+        "OCP Flywheel Explicit Radau Collocation",
+        A,
+        B,
+        f_ode,
+        DynamicsType.EXPLICIT_ODE,
+        TranscriptionMethod.RADAU_COLLOCATION,
+    )
 
 
 def test_flywheel_discrete_ocp() -> None:
