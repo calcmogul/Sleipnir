@@ -623,6 +623,7 @@ if(SLEIPNIR_BUILD_PYTHON)
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/twist2.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/twist3.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/unit_vector.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/lint.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/manifold/manifold.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/manifold/manifold_point.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/ocp.hpp

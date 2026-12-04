@@ -24,6 +24,7 @@
 #include <sleipnir/autodiff/twist2.hpp>
 #include <sleipnir/autodiff/twist3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
+#include <sleipnir/optimization/lint.hpp>
 #include <sleipnir/optimization/manifold/manifold.hpp>
 #include <sleipnir/optimization/manifold/manifold_point.hpp>
 #include <sleipnir/optimization/ocp.hpp>
@@ -119,6 +120,10 @@ NB_MODULE(_sleipnir, m) {
   nb::class_<IterationInfo<double>> iteration_info{
       optimization, "IterationInfo", DOC(slp, IterationInfo)};
 
+  nb::enum_<LintKind> lint_kind{optimization, "LintKind", DOC(slp, LintKind)};
+  nb::class_<LintFinding> lint_finding{optimization, "LintFinding",
+                                       DOC(slp, LintFinding)};
+
   nb::class_<Manifold<double>, PyManifold> manifold{
       optimization, "Manifold",
       R"doc(Base class for manifolds that decision variables can lie on.
@@ -190,6 +195,9 @@ vectors with tangent_size(rows, cols) entries.
 
   bind_exit_status(exit_status);
   bind_iteration_info(iteration_info);
+
+  bind_lint_kind(lint_kind);
+  bind_lint_finding(lint_finding);
 
   bind_manifold(manifold);
   bind_manifold_point(manifold_point);

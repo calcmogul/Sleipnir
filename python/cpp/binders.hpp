@@ -23,6 +23,7 @@
 #include <sleipnir/autodiff/twist2.hpp>
 #include <sleipnir/autodiff/twist3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
+#include <sleipnir/optimization/lint.hpp>
 #include <sleipnir/optimization/manifold/manifold.hpp>
 #include <sleipnir/optimization/manifold/manifold_point.hpp>
 #include <sleipnir/optimization/ocp.hpp>
@@ -74,6 +75,9 @@ void bind_inequality_constraints(
 
 void bind_exit_status(nb::enum_<ExitStatus>& e);
 void bind_iteration_info(nb::class_<IterationInfo<double>>& cls);
+
+void bind_lint_kind(nb::enum_<LintKind>& e);
+void bind_lint_finding(nb::class_<LintFinding>& cls);
 
 void bind_manifold(nb::class_<Manifold<double>, PyManifold>& cls);
 void bind_manifold_point(nb::class_<ManifoldPoint<double>>& cls);
