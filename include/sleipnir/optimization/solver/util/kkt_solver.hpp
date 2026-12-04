@@ -70,7 +70,7 @@ class KKTSolver {
   /// @param rhs Right-hand side of the system.
   /// @return The solution.
   template <typename Rhs>
-  DenseVector solve(const Eigen::MatrixBase<Rhs>& rhs) const {
+  DenseVector solve(const Eigen::MatrixBase<Rhs>& rhs) {
     if (m_use_sparse_solver) {
       return m_sparse_solver.solve(rhs);
     } else {
@@ -83,7 +83,7 @@ class KKTSolver {
   /// @param rhs Right-hand side of the system.
   /// @return The solution.
   template <typename Rhs>
-  DenseVector solve(const Eigen::SparseMatrixBase<Rhs>& rhs) const {
+  DenseVector solve(const Eigen::SparseMatrixBase<Rhs>& rhs) {
     if (m_use_sparse_solver) {
       return m_sparse_solver.solve(rhs);
     } else {

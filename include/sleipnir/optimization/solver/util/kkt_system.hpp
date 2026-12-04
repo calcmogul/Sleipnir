@@ -50,7 +50,7 @@ class NewtonKKTSystem {
   ///
   /// @param g The cost function gradient.
   /// @return The step.
-  NewtonStep<Scalar> solve(const SparseVector& g) const {
+  NewtonStep<Scalar> solve(const SparseVector& g) {
     return NewtonStep<Scalar>{m_solver.solve(-g)};
   }
 
@@ -133,7 +133,7 @@ class SQPKKTSystem {
   /// @param c_e The equality constraint values.
   /// @return The step.
   SQPStep<Scalar> solve(const SparseVector& g, const SparseMatrix& A_e,
-                        const DenseVector& y, const DenseVector& c_e) const {
+                        const DenseVector& y, const DenseVector& c_e) {
     // rhs = −[∇f − Aₑᵀy]
     //        [   cₑ    ]
     DenseVector rhs{g.rows() + y.rows()};
@@ -264,7 +264,7 @@ class IPMKKTSystem {
                         const SparseMatrix& A_i, const DenseVector& y,
                         const DenseVector& s, const DenseVector& z, Scalar μ,
                         const DenseVector& c_e,
-                        const DenseVector& c_i_minus_s) const {
+                        const DenseVector& c_i_minus_s) {
     // rhs = −[∇f − Aₑᵀy − Aᵢᵀ(μS⁻¹e − Σ(cᵢ − s))]
     //        [                cₑ                ]
     DenseVector rhs{g.rows() + y.rows()};

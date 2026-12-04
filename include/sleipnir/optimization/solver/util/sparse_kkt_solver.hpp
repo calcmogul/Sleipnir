@@ -36,7 +36,16 @@ class SparseKKTSolver {
   ///     system.
   SparseKKTSolver(int num_decision_variables, int num_equality_constraints)
       : m_num_decision_variables{num_decision_variables},
-        m_num_equality_constraints{num_equality_constraints} {}
+        m_num_equality_constraints{num_equality_constraints} {
+    using std::sqrt;
+
+    // Start with a pivot threshold of √ε, which accepts diagonal pivots that
+    // are tiny relative to their off-diagonal entries (e.g., when the Hessian
+    // is negligible relative to the constraint Jacobian). Each of these pivots
+    // grows entries of L by up to 1/√ε. The factorization then typically keeps
+    // about half the digits, and iterative refinement recovers the rest.
+    m_solver.setPivotThreshold(sqrt(std::numeric_limits<Scalar>::epsilon()));
+  }
 
   /// Reports whether previous computation was successful.
   ///
@@ -61,6 +70,11 @@ class SparseKKTSolver {
       m_analyzed_pattern = true;
     }
 
+    // Save the regularization state so solve() can repeat this factorization
+    // with a larger pivot threshold
+    m_compute_δ = m_prev_δ;
+    m_compute_γ = m_prev_γ;
+
     factorize_regularized();
 
     return *this;
@@ -70,9 +84,51 @@ class SparseKKTSolver {
   ///
   /// @param rhs Right-hand side of the system.
   /// @return The solution.
-  template <typename Rhs>
-  DenseVector solve(const Eigen::MatrixBase<Rhs>& rhs) const {
-    return refined_solve(rhs);
+  DenseVector solve(const DenseVector& rhs) {
+    using std::pow;
+
+    // A stable factorization with iterative refinement reaches a backward error
+    // of a small multiple of ε
+    const Scalar max_backward_error =
+        pow(std::numeric_limits<Scalar>::epsilon(), Scalar(2) / Scalar(3));
+
+    constexpr Scalar max_pivot_threshold(0.01);
+
+    Scalar residual_norm;
+    DenseVector x = refined_solve(rhs, residual_norm);
+
+    // The backward error of a non-finite right-hand side says nothing about the
+    // factorization, so its solution is returned as is
+    if (!rhs.allFinite()) {
+      return x;
+    }
+
+    // If the solution is inaccurate, refactor the matrix from the last
+    // compute() with a larger pivot threshold and solve again
+    while (m_can_raise_pivot_threshold &&
+           m_solver.pivotThreshold() < max_pivot_threshold &&
+           backward_error(rhs, x, residual_norm) > max_backward_error) {
+      const Scalar prev_pivot_threshold = m_solver.pivotThreshold();
+      m_solver.setPivotThreshold(
+          std::min(prev_pivot_threshold * Scalar(100), max_pivot_threshold));
+
+      factorize_regularized();
+
+      if (m_info != Eigen::Success) {
+        // Restore the previous factorization so later solves with it (e.g.,
+        // second-order corrections) still work, return its solution, and keep
+        // its pivot threshold from now on. info() still reports success
+        // afterward.
+        m_solver.setPivotThreshold(prev_pivot_threshold);
+        factorize_regularized();
+        m_can_raise_pivot_threshold = false;
+        return x;
+      }
+
+      x = refined_solve(rhs, residual_norm);
+    }
+
+    return x;
   }
 
   /// Solves the system of equations.
@@ -80,7 +136,7 @@ class SparseKKTSolver {
   /// @param rhs Right-hand side of the system.
   /// @return The solution.
   template <typename Rhs>
-  DenseVector solve(const Eigen::SparseMatrixBase<Rhs>& rhs) const {
+  DenseVector solve(const Eigen::SparseMatrixBase<Rhs>& rhs) {
     return solve(rhs.toDense());
   }
 
@@ -107,6 +163,9 @@ class SparseKKTSolver {
   /// The most recently factorized KKT matrix's lower triangle.
   SparseMatrix m_lhs;
 
+  /// The most recently factorized KKT matrix's ∞-norm.
+  Scalar m_lhs_norm{0};
+
   /// The lower triangle of S lhs S, where S is the equilibration.
   SparseMatrix m_scaled_lhs;
 
@@ -127,9 +186,22 @@ class SparseKKTSolver {
   /// The value of γ from the previous run of compute().
   Scalar m_prev_γ{0};
 
+  /// The value of m_prev_δ when compute() was last called.
+  Scalar m_compute_δ{0};
+
+  /// The value of m_prev_γ when compute() was last called.
+  Scalar m_compute_γ{0};
+
+  /// Whether solve() raises the pivot threshold when its solution is
+  /// inaccurate.
+  bool m_can_raise_pivot_threshold = true;
+
   /// Factorizes the matrix from the last compute(), regularizing it until it
   /// has the ideal inertia.
   void factorize_regularized() {
+    m_prev_δ = m_compute_δ;
+    m_prev_γ = m_compute_γ;
+
     // Threshold pivoting with 2x2 blocks is stable for indefinite matrices in
     // practice, so the unregularized system is accepted whenever its inertia is
     // ideal
@@ -214,11 +286,15 @@ class SparseKKTSolver {
   /// iterative refinement.
   ///
   /// @param b Right-hand side of the system.
+  /// @param[out] residual_norm The solution's residual norm ‖b − Ax‖₂.
   /// @return The solution.
-  DenseVector refined_solve(const DenseVector& b) const {
+  DenseVector refined_solve(const DenseVector& b, Scalar& residual_norm) const {
     using std::pow;
 
+    const auto A = m_lhs.template selfadjointView<Eigen::Lower>();
+
     DenseVector x = solve_factorized(b);
+    DenseVector r = b - A * x;
 
     // The factorization is stable, but the matrix's conditioning amplifies its
     // rounding error in the solution, so apply iterative refinement with the
@@ -230,16 +306,46 @@ class SparseKKTSolver {
     // factorization's rounding error floor of a small multiple of ε
     const Scalar refinement_tolerance =
         pow(std::numeric_limits<Scalar>::epsilon(), Scalar(0.75));
+    const Scalar max_residual_norm = refinement_tolerance * b.norm();
 
     for (int i = 0; i < max_refinement_steps; ++i) {
-      DenseVector r = b - m_lhs.template selfadjointView<Eigen::Lower>() * x;
-      if (r.norm() <= refinement_tolerance * b.norm()) {
+      if (r.norm() <= max_residual_norm) {
         break;
       }
       x += solve_factorized(r);
+      r = b - A * x;
     }
 
+    residual_norm = r.norm();
     return x;
+  }
+
+  /// Returns a solution's backward error with respect to the most recently
+  /// factorized KKT matrix.
+  ///
+  ///   ‖b − Ax‖₂ / (‖A‖_∞‖x‖₂ + ‖b‖₂)
+  ///
+  /// This is at most the solution's relative residual ‖b − Ax‖₂ / ‖b‖₂, so a
+  /// solution that meets refined_solve()'s tolerance has a backward error of at
+  /// most that tolerance.
+  ///
+  /// @param b Right-hand side of the system.
+  /// @param x Solution of the system.
+  /// @param residual_norm The solution's residual norm ‖b − Ax‖₂.
+  /// @return The backward error.
+  Scalar backward_error(const DenseVector& b, const DenseVector& x,
+                        Scalar residual_norm) const {
+    using std::isnan;
+
+    const Scalar denom = m_lhs_norm * x.norm() + b.norm();
+    if (denom == Scalar(0)) {
+      return Scalar(0);
+    }
+
+    const Scalar error = residual_norm / denom;
+
+    // Treat NaN as an unbounded backward error
+    return isnan(error) ? std::numeric_limits<Scalar>::infinity() : error;
   }
 
   /// Factorizes the KKT matrix in m_lhs.
@@ -250,6 +356,20 @@ class SparseKKTSolver {
   /// elimination tree. To avoid that, this factors S lhs S, where S is a Ruiz
   /// equilibration.
   void factorize() {
+    using std::abs;
+
+    // ‖lhs‖_∞ is the largest absolute row sum of the full symmetric matrix
+    DenseVector row_sums = DenseVector::Zero(m_lhs.rows());
+    for (int k = 0; k < m_lhs.outerSize(); ++k) {
+      for (typename SparseMatrix::InnerIterator it{m_lhs, k}; it; ++it) {
+        row_sums[it.row()] += abs(it.value());
+        if (it.row() != it.col()) {
+          row_sums[it.col()] += abs(it.value());
+        }
+      }
+    }
+    m_lhs_norm = row_sums.size() > 0 ? row_sums.maxCoeff() : Scalar(0);
+
     m_equilibration.compute(m_lhs);
     m_equilibration.apply(m_lhs, m_scaled_lhs);
     m_solver.factorize(m_scaled_lhs);
