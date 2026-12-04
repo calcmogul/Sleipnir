@@ -30,6 +30,7 @@
 #include <sleipnir/optimization/control/ocp.hpp>
 #include <sleipnir/optimization/control/timestep_method.hpp>
 #include <sleipnir/optimization/control/transcription_method.hpp>
+#include <sleipnir/optimization/lint.hpp>
 #include <sleipnir/optimization/problem.hpp>
 #include <sleipnir/optimization/solver/exit_status.hpp>
 #include <sleipnir/optimization/solver/iteration_info.hpp>
@@ -78,6 +79,9 @@ void bind_inequality_constraints(
 
 void bind_exit_status(nb::enum_<ExitStatus>& e);
 void bind_iteration_info(nb::class_<IterationInfo<double>>& cls);
+
+void bind_lint_kind(nb::enum_<LintKind>& e);
+void bind_lint_finding(nb::class_<LintFinding>& cls);
 
 void bind_manifold(nb::class_<Manifold<double>, PyManifold>& cls);
 void bind_manifold_point(nb::class_<ManifoldPoint<double>>& cls);

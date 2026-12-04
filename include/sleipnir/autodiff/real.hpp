@@ -2,12 +2,15 @@
 
 #pragma once
 
+#include <stdint.h>
+
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <initializer_list>
 #include <ranges>
 #include <source_location>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -42,6 +45,12 @@ template <typename Scalar>
 struct InequalityConstraints;
 
 namespace detail {
+
+enum class ExpressionRole : uint8_t;
+
+template <typename Scalar>
+gch::small_vector<std::string_view> replaceable_nonsmooth_functions(
+    const Real<Scalar>& x, ExpressionRole role);
 
 template <typename Scalar>
 Matrix<Real<Scalar>, Dynamic, 1> gradient_tree(
@@ -433,6 +442,10 @@ class Real : public detail::SleipnirBase {
   friend class Jacobian;
   template <typename Scalar>
   friend class Problem;
+  template <typename Scalar>
+  friend gch::small_vector<std::string_view>
+  detail::replaceable_nonsmooth_functions(const Real<Scalar>& x,
+                                          detail::ExpressionRole role);
 };
 
 // @cond Suppress Doxygen

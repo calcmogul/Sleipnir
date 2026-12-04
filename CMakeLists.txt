@@ -633,6 +633,7 @@ if(SLEIPNIR_BUILD_PYTHON)
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/transcription_method.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/estimation/covariance.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/estimation/robust_loss.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/lint.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/problem.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/solver/exit_status.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/solver/iteration_info.hpp

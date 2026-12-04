@@ -39,6 +39,7 @@
 #include "py_manifold.hpp"
 #include "real_scalar.hpp"
 #include "real_vector_caster.hpp"  // IWYU pragma: keep
+#include "small_vector_caster.hpp"
 #include "text_wrap.hpp"
 
 namespace nb = nanobind;
@@ -279,6 +280,7 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
   cls.def("inequality_constraint_type",
           &Problem<double>::inequality_constraint_type,
           DOC(slp, Problem, inequality_constraint_type));
+  cls.def("lint", &Problem<double>::lint, DOC(slp, Problem, lint));
 
   // Maps Python's Problem.solve(**kwargs) to
   // C++'s Problem::solve(Options, bool)

@@ -32,6 +32,7 @@
 #include <sleipnir/optimization/control/timestep_method.hpp>
 #include <sleipnir/optimization/control/transcription_method.hpp>
 #include <sleipnir/optimization/estimation/robust_loss.hpp>
+#include <sleipnir/optimization/lint.hpp>
 #include <sleipnir/optimization/problem.hpp>
 #include <sleipnir/optimization/solver/exit_status.hpp>
 #include <sleipnir/optimization/solver/iteration_info.hpp>
@@ -133,6 +134,10 @@ NB_MODULE(_sleipnir, m) {
   nb::class_<IterationInfo<double>> iteration_info{
       optimization, "IterationInfo", DOC(slp, IterationInfo)};
 
+  nb::enum_<LintKind> lint_kind{optimization, "LintKind", DOC(slp, LintKind)};
+  nb::class_<LintFinding> lint_finding{optimization, "LintFinding",
+                                       DOC(slp, LintFinding)};
+
   nb::class_<Manifold<double>, PyManifold> manifold{autodiff, "Manifold",
                                                     DOC(slp, Manifold)};
   nb::class_<ManifoldVariable<PyManifoldRef>, ManifoldPoint<double>>
@@ -191,6 +196,9 @@ NB_MODULE(_sleipnir, m) {
 
   bind_exit_status(exit_status);
   bind_iteration_info(iteration_info);
+
+  bind_lint_kind(lint_kind);
+  bind_lint_finding(lint_finding);
 
   bind_manifold(manifold);
   bind_manifold_variable(manifold_variable);
