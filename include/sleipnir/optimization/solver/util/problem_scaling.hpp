@@ -8,7 +8,7 @@
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
 
-#include "sleipnir/optimization/solver/util/sparse_inf_norms.hpp"
+#include "sleipnir/optimization/solver/util/infinity_norms.hpp"
 
 // See docs/algorithms.md#Works_cited for citation definitions
 
@@ -81,7 +81,7 @@ struct ProblemScaling {
 
     f = std::min(Scalar(1),
                  g_max / g.coeffs().template lpNorm<Eigen::Infinity>());
-    c_e = (g_max / sparse_inf_norms(A_e).array()).min(Scalar(1)).matrix();
+    c_e = (g_max / rowwise_infinity_norm(A_e).array()).min(Scalar(1)).matrix();
   }
 
   /// Computes interior-point problem scaling.
@@ -105,8 +105,8 @@ struct ProblemScaling {
 
     f = std::min(Scalar(1),
                  g_max / g.coeffs().template lpNorm<Eigen::Infinity>());
-    c_e = (g_max / sparse_inf_norms(A_e).array()).min(Scalar(1)).matrix();
-    c_i = (g_max / sparse_inf_norms(A_i).array()).min(Scalar(1)).matrix();
+    c_e = (g_max / rowwise_infinity_norm(A_e).array()).min(Scalar(1)).matrix();
+    c_i = (g_max / rowwise_infinity_norm(A_i).array()).min(Scalar(1)).matrix();
   }
 
   /// Whether the problem scaling is identity.
