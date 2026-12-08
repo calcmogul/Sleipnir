@@ -40,34 +40,34 @@ class Complex : public SleipnirBase {
   /// Constructs a Complex from a scalar type.
   ///
   /// @param value The value of the Complex.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Complex(Scalar value) : m_real{value}, m_imag{Scalar(0)} {}
 
   /// Constructs a Complex from a floating-point type.
   ///
   /// @param value The value of the Complex.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Complex(std::floating_point auto value)
       : m_real{Scalar(value)}, m_imag{Scalar(0)} {}
 
   /// Constructs a Complex from an integral type.
   ///
   /// @param value The value of the Complex.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Complex(std::integral auto value)
       : m_real{Scalar(value)}, m_imag{Scalar(0)} {}
 
   /// Constructs a Complex from a std::complex.
   ///
   /// @param value The value of the Complex.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Complex(const std::complex<Scalar>& value)
       : m_real{value.real()}, m_imag{value.imag()} {}
 
   /// Constructs a Complex from a Real with an imaginary part of zero.
   ///
   /// @param real The real part of the Complex.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Complex(Real<Scalar> real) : m_real{std::move(real)}, m_imag{Scalar(0)} {}
 
   /// Constructs a Complex from its real and imaginary parts.

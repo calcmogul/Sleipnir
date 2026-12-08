@@ -75,7 +75,7 @@ jobs:
         with:
           python-version: 3.14
 
-      - run: pip install wpiformat==2026.76
+      - run: pip install wpiformat==2026.78
 
       - run: wpiformat
 
@@ -129,7 +129,7 @@ jobs:
           echo "CXX=clang++" >> $GITHUB_ENV
           echo "CXXFLAGS=-stdlib=libc++" >> $GITHUB_ENV
 
-      - run: pip install --group docstrings wpiformat==2026.76
+      - run: pip install --group docstrings wpiformat==2026.78
 
       - name: Create compile_commands.json
         run: cmake -B build -S . -DCMAKE_EXPORT_COMPILE_COMMANDS=YES -DSLEIPNIR_BUILD_EXAMPLES=ON -DSLEIPNIR_BUILD_PYTHON=ON

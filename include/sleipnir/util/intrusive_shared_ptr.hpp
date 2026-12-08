@@ -33,7 +33,7 @@ class IntrusiveSharedPtr {
   constexpr IntrusiveSharedPtr() noexcept = default;
 
   /// Constructs an empty intrusive shared pointer.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr IntrusiveSharedPtr(std::nullptr_t) noexcept {}
 
   /// Constructs an intrusive shared pointer from the given pointer and takes
@@ -67,7 +67,7 @@ class IntrusiveSharedPtr {
   /// @param rhs The other intrusive shared pointer.
   template <typename U>
     requires(!std::same_as<T, U> && std::convertible_to<U*, T*>)
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr IntrusiveSharedPtr(const IntrusiveSharedPtr<U>& rhs) noexcept
       : m_ptr{rhs.m_ptr} {
     if (m_ptr != nullptr) {
@@ -79,7 +79,7 @@ class IntrusiveSharedPtr {
   ///
   /// @param rhs The other intrusive shared pointer.
   /// @return This intrusive shared pointer.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr IntrusiveSharedPtr<T>& operator=(
       const IntrusiveSharedPtr<T>& rhs) noexcept {
     if (m_ptr == rhs.m_ptr) {
@@ -105,7 +105,7 @@ class IntrusiveSharedPtr {
   /// @return This intrusive shared pointer.
   template <typename U>
     requires(!std::same_as<T, U> && std::convertible_to<U*, T*>)
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr IntrusiveSharedPtr<T>& operator=(
       const IntrusiveSharedPtr<U>& rhs) noexcept {
     if (m_ptr == rhs.m_ptr) {
@@ -136,7 +136,7 @@ class IntrusiveSharedPtr {
   /// @param rhs The other intrusive shared pointer.
   template <typename U>
     requires(!std::same_as<T, U> && std::convertible_to<U*, T*>)
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr IntrusiveSharedPtr(IntrusiveSharedPtr<U>&& rhs) noexcept
       : m_ptr{std::exchange(rhs.m_ptr, nullptr)} {}
 

@@ -37,14 +37,14 @@ class SLEIPNIR_DLLEXPORT Slice {
   constexpr Slice() = default;
 
   /// Constructs a slice.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr Slice(slicing::none_t)
       : Slice(0, std::numeric_limits<int>::max(), 1) {}
 
   /// Constructs a slice.
   ///
   /// @param start Slice start index (inclusive).
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr Slice(int start) {
     this->start = start;
     this->stop = (start == -1) ? std::numeric_limits<int>::max() : start + 1;

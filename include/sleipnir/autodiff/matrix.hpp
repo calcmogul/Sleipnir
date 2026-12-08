@@ -294,7 +294,7 @@ class Matrix : public SleipnirBase {
   /// @param list The nested list of element values.
   /// @pre Every row has the same number of elements.
   /// @pre The dimensions match the compile-time shape.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const std::vector<std::vector<ElementValue>>& list) {
     // Get row and column counts for destination matrix
     m_rows = list.size();
@@ -324,7 +324,7 @@ class Matrix : public SleipnirBase {
   /// @param list The nested list of elements.
   /// @pre Every row has the same number of elements.
   /// @pre The dimensions match the compile-time shape.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const std::vector<std::vector<Element>>& list) {
     // Get row and column counts for destination matrix
     m_rows = list.size();
@@ -356,7 +356,7 @@ class Matrix : public SleipnirBase {
     requires std::same_as<typename Derived::Scalar, Element> ||
                  (!detail::is_complex<Element> &&
                   std::same_as<typename Derived::Scalar, Scalar>)
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const Eigen::MatrixBase<Derived>& values)
       : m_rows{static_cast<int>(values.rows())},
         m_cols{static_cast<int>(values.cols())} {
@@ -380,7 +380,7 @@ class Matrix : public SleipnirBase {
     requires std::same_as<typename Derived::Scalar, Scalar> ||
                  std::same_as<typename Derived::Scalar, Element> ||
                  std::same_as<typename Derived::Scalar, ElementValue>
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const Eigen::DiagonalBase<Derived>& values)
       : m_rows{static_cast<int>(values.rows())},
         m_cols{static_cast<int>(values.cols())} {
@@ -428,7 +428,7 @@ class Matrix : public SleipnirBase {
   template <typename T>
     requires detail::is_complex<Element> && (!SleipnirType<T>) &&
                  ComplexLike<T> && detail::ComplexMatrixOperand<T, Scalar>
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const T& values)
       : m_rows{static_cast<int>(values.rows())},
         m_cols{static_cast<int>(values.cols())} {
@@ -468,7 +468,7 @@ class Matrix : public SleipnirBase {
   /// Constructs a 1x1 Matrix from an element.
   ///
   /// @param variable Element.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const Element& variable)
     requires(!MatrixLike<Element_>)
       : m_rows{1}, m_cols{1} {
@@ -478,7 +478,7 @@ class Matrix : public SleipnirBase {
   /// Constructs a 1x1 Matrix from an element.
   ///
   /// @param variable Element.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(Element&& variable)
     requires(!MatrixLike<Element_>)
       : m_rows{1}, m_cols{1} {
@@ -494,7 +494,7 @@ class Matrix : public SleipnirBase {
   /// @pre The dimensions match the compile-time shape.
   template <typename Mat, int R, int C>
     requires std::same_as<typename Mat::Element, Element>
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const Submatrix<Mat, R, C>& values)
       : m_rows{values.rows()}, m_cols{values.cols()} {
     slp_assert(Rows == Dynamic || m_rows == Rows);
@@ -516,7 +516,7 @@ class Matrix : public SleipnirBase {
   /// @pre The dimensions match the compile-time shape.
   template <int R, int C>
     requires(R != Rows || C != Cols)
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Matrix(const Matrix<Element, R, C>& values)
       : m_rows{values.rows()}, m_cols{values.cols()} {
     slp_assert(Rows == Dynamic || m_rows == Rows);
@@ -954,7 +954,7 @@ class Matrix : public SleipnirBase {
 
   /// Implicit conversion operator from a Matrix whose type is 1x1 to its
   /// element.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator Element() const
     requires(Rows == 1 && Cols == 1)
   {

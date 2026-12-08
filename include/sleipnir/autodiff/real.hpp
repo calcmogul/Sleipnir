@@ -75,7 +75,7 @@ class Real : public SleipnirBase {
   /// Constructs a Real from a scalar type.
   ///
   /// @param value The value of the Real.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Real(Scalar value)
     requires(!MatrixLike<Scalar>)
       : expr{detail::make_expression_ptr<detail::ConstantExpression<Scalar>>(
@@ -84,7 +84,7 @@ class Real : public SleipnirBase {
   /// Constructs a Real from a floating-point type.
   ///
   /// @param value The value of the Real.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Real(std::floating_point auto value)
       : expr{detail::make_expression_ptr<detail::ConstantExpression<Scalar>>(
             Scalar(value))} {}
@@ -92,7 +92,7 @@ class Real : public SleipnirBase {
   /// Constructs a Real from an integral type.
   ///
   /// @param value The value of the Real.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Real(std::integral auto value)
       : expr{detail::make_expression_ptr<detail::ConstantExpression<Scalar>>(
             Scalar(value))} {}
@@ -905,7 +905,7 @@ struct EqualityConstraints {
       : constraints{make_constraints<Scalar>(lhs, rhs)} {}
 
   /// Implicit conversion operator to bool.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator bool() {
     return std::ranges::all_of(constraints, [](auto& constraint) {
       return constraint.value() == Scalar(0);
@@ -976,7 +976,7 @@ struct InequalityConstraints {
         strict(constraints.size(), strict) {}
 
   /// Implicit conversion operator to bool.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator bool() {
     return std::ranges::all_of(
         std::views::zip(constraints, strict), [](auto&& elem) {

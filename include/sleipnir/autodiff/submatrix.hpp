@@ -139,7 +139,7 @@ class Submatrix : public SleipnirBase {
   /// Constructs a Submatrix pointing to all of the given matrix.
   ///
   /// @param mat The matrix to which to point.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Submatrix(Mat& mat) : Submatrix{mat, 0, 0, mat.rows(), mat.cols()} {}
 
   /// Constructs a Submatrix pointing to a subset of the given matrix.
@@ -608,7 +608,7 @@ class Submatrix : public SleipnirBase {
 
   /// Implicit conversion operator from a submatrix whose type is 1x1 to its
   /// element.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator Element() const
     requires(Rows == 1 && Cols == 1)
   {

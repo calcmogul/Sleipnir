@@ -11,7 +11,7 @@ namespace slp {
 /// members.
 struct AnyType {
   template <typename T>
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   operator T() const;
 };
 

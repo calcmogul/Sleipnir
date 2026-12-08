@@ -329,7 +329,7 @@ class TimeTracerIndex {
   /// that isn't in the time trace is a compile error.
   ///
   /// @param id Time tracer ID.
-  // NOLINTNEXTLINE (google-explicit-constructor)
+  // NOLINTNEXTLINE(google-explicit-constructor)
   consteval TimeTracerIndex(ID id) {
     for (size_t i = 0; i < Entries.size(); ++i) {
       if (Entries[i].id == id) {
