@@ -137,6 +137,25 @@ concept SleipnirRealScalarLike =
     SleipnirType<T> && RealScalarLike<T> &&
     std::same_as<typename std::decay_t<T>::Scalar, Scalar>;
 
+template <typename Scalar>
+class UnitVector;
+
+namespace detail {
+
+template <typename T>
+inline constexpr bool is_unit_vector = false;
+
+template <typename Scalar>
+inline constexpr bool is_unit_vector<UnitVector<Scalar>> = true;
+
+}  // namespace detail
+
+/// A unit vector. Its equality constraints are on the sphere's tangent space,
+/// so the generic elementwise equality operators exclude it. Elementwise
+/// inequalities are componentwise bounds, which are still allowed.
+template <typename T>
+concept UnitVectorLike = detail::is_unit_vector<std::decay_t<T>>;
+
 namespace detail {
 
 /// The scalar type of a pair of operands: that of the first operand if it's a
@@ -185,13 +204,15 @@ concept RealMatrixOperand =
       std::same_as<typename std::decay_t<T>::Scalar, Real<Scalar>>));
 
 /// Whether T is an operand of a real comparison with the given scalar type: a
-/// scalar operand or a dense matrix operand.
+/// scalar operand, a dense matrix operand, or a unit vector.
 ///
 /// @tparam T The operand type.
 /// @tparam Scalar Scalar type.
 template <typename T, typename Scalar>
 concept RealComparisonOperand =
-    RealOperand<T, Scalar> || RealMatrixOperand<T, Scalar>;
+    RealOperand<T, Scalar> || RealMatrixOperand<T, Scalar> ||
+    (UnitVectorLike<T> &&
+     std::same_as<typename std::decay_t<T>::Scalar, Scalar>);
 
 /// Whether two dense matrix operands combine into a RealMatrix with the given
 /// scalar type. At least one is a matrix of autodiff expressions.

@@ -611,6 +611,7 @@ if(SLEIPNIR_BUILD_PYTHON)
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/matrix.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/real.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/submatrix.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/unit_vector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/ocp.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/ocp/dynamics_type.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/ocp/timestep_method.hpp

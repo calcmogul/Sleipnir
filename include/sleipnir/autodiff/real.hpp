@@ -967,7 +967,8 @@ struct InequalityConstraints {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
-           detail::RealComparisonOperand<RHS, Scalar> && (!SleipnirType<RHS>)
+           detail::RealComparisonOperand<RHS, Scalar> && (!SleipnirType<RHS>) &&
+           (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
 }
@@ -982,7 +983,8 @@ auto operator==(LHS&& lhs, RHS&& rhs) {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && (!SleipnirType<LHS>) &&
-           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS>
+           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
 }
@@ -997,7 +999,8 @@ auto operator==(LHS&& lhs, RHS&& rhs) {
 template <typename LHS, typename RHS,
           typename Scalar = detail::operand_scalar_t<LHS, RHS>>
   requires detail::RealComparisonOperand<LHS, Scalar> && SleipnirType<LHS> &&
-           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS>
+           detail::RealComparisonOperand<RHS, Scalar> && SleipnirType<RHS> &&
+           (!UnitVectorLike<LHS>) && (!UnitVectorLike<RHS>)
 auto operator==(LHS&& lhs, RHS&& rhs) {
   return EqualityConstraints<Scalar>{lhs, rhs};
 }

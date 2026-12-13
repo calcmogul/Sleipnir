@@ -16,6 +16,7 @@
 
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/real.hpp>
+#include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/problem.hpp>
 #include <sleipnir/optimization/solver/iteration_info.hpp>
 #include <sleipnir/optimization/solver/options.hpp>
@@ -153,6 +154,9 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
         return self.complex_decision_variable(rows, cols);
       },
       "rows"_a, "cols"_a = 1, DOC(slp, Problem, complex_decision_variable, 3));
+  cls.def("unit_vector_decision_variable",
+          &Problem<double>::unit_vector_decision_variable, "rows"_a,
+          DOC(slp, Problem, unit_vector_decision_variable));
   cls.def("real_parameter",
           nb::overload_cast<>(&Problem<double>::real_parameter),
           DOC(slp, Problem, real_parameter));
@@ -169,6 +173,8 @@ void bind_problem(nb::class_<Problem<double>>& cls) {
         return self.complex_parameter(rows, cols);
       },
       "rows"_a, "cols"_a = 1, DOC(slp, Problem, complex_parameter, 3));
+  cls.def("unit_vector_parameter", &Problem<double>::unit_vector_parameter,
+          "rows"_a, DOC(slp, Problem, unit_vector_parameter));
   for_each_type<RealScalar, const Real<double>&, const RealMatrix<double>&>(
       [&]<typename T> {
         cls.def(

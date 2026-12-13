@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <limits>  // IWYU pragma: keep
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -26,6 +27,7 @@
 #include "sleipnir/autodiff/jacobian.hpp"
 #include "sleipnir/autodiff/matrix.hpp"
 #include "sleipnir/autodiff/real.hpp"
+#include "sleipnir/autodiff/unit_vector.hpp"
 #include "sleipnir/optimization/solver/control_flow.hpp"
 #include "sleipnir/optimization/solver/exit_status.hpp"
 #include "sleipnir/optimization/solver/ipm.hpp"
@@ -39,7 +41,9 @@
 #include "sleipnir/optimization/solver/util/bounds.hpp"
 #include "sleipnir/optimization/solver/util/problem_scaling.hpp"
 #include "sleipnir/optimization/solver/util/product_manifold.hpp"
+#include "sleipnir/optimization/solver/util/sphere_manifold.hpp"
 #include "sleipnir/optimization/solver/util/time_trace.hpp"
+#include "sleipnir/util/assert.hpp"
 #include "sleipnir/util/empty.hpp"
 #include "sleipnir/util/print.hpp"
 #include "sleipnir/util/print_diagnostics.hpp"
@@ -272,6 +276,67 @@ class Problem {
     }
 
     return params;
+  }
+
+  /// Creates a unit vector of decision variables in the optimization problem.
+  ///
+  /// The solver keeps the vector on the unit sphere by stepping along the
+  /// sphere instead of through ℝⁿ, so no equality constraint is needed.
+  ///
+  /// The vector has an initial value of e₁ = [1, 0, …, 0]ᵀ. Values set
+  /// elsewhere are normalized when the solve starts.
+  ///
+  /// @param rows The vector's dimension.
+  /// @pre rows ≥ 2.
+  /// @return A unit vector of decision variables in the optimization problem.
+  [[nodiscard]]
+  UnitVector<Scalar> unit_vector_decision_variable(int rows) {
+    slp_assert(rows >= 2);
+
+    m_manifold.append(sphere_manifold<Scalar>, rows);
+    RealVector<Scalar> x = create_decision_variables(rows, 1);
+    x[0].set_value(Scalar(1));
+
+    // The vector is the second-order Taylor expansion of the retraction
+    //
+    //   Rₓ(p) = (x + Bp)/‖x + Bp‖
+    //
+    // in tangent variables p (see tangent_variables()), where B is the tangent
+    // basis at x (see set_decision_variables()). ‖x‖ = 1, Bᵀx = 0, and
+    // BᵀB = I, so ‖x + Bp‖ = √(1 + ‖p‖²), and
+    //
+    //   1/√(1 + ‖p‖²) = 1 − ‖p‖²/2 + O(‖p‖⁴)
+    //   Rₓ(p) = x + Bp − x‖p‖²/2 + O(‖p‖³)
+    RealVector<Scalar> p = tangent_variables(rows - 1);
+    RealMatrix<Scalar> B = real_parameter(rows, rows - 1);
+    m_tangent_bases.emplace_back(
+        static_cast<int>(m_decision_variables.size()) - rows, B);
+
+    Real<Scalar> p_norm_sq = (p.T() * p)[0];
+    UnitVector<Scalar> unit_vector{
+        RealVector<Scalar>{x + B * p - x * (p_norm_sq / Scalar(2))}};
+    unit_vector.m_base.emplace(std::move(x));
+    return unit_vector;
+  }
+
+  /// Creates a unit vector of parameters in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// The vector has an initial value of e₁ = [1, 0, …, 0]ᵀ, and set_value()
+  /// normalizes its argument.
+  ///
+  /// @param rows The vector's dimension.
+  /// @pre rows ≥ 2.
+  /// @return A unit vector of parameters in the optimization problem.
+  [[nodiscard]]
+  UnitVector<Scalar> unit_vector_parameter(int rows) {
+    slp_assert(rows >= 2);
+
+    RealVector<Scalar> params = real_parameter(rows);
+    params[0].set_value(Scalar(1));
+    return UnitVector{std::move(params)};
   }
 
   /// Tells the solver to minimize the output of the given cost function.
@@ -545,6 +610,67 @@ class Problem {
       std::function<ControlFlow(const IterationInfo<Scalar>& info)>>
       m_persistent_iteration_callbacks;
 
+  // The tangent variables of the nonlinear segments, in order. Autodiff
+  // differentiates with respect to them, and they stay zero.
+  gch::small_vector<Real<Scalar>> m_tangent_variables;
+
+  // Each unit vector decision variable's index in the decision variables and
+  // its tangent basis
+  gch::small_vector<std::pair<int, RealMatrix<Scalar>>> m_tangent_bases;
+
+  // Returns a nonlinear segment's tangent variables p.
+  //
+  // The segment's value is the second-order Taylor expansion of the retraction
+  // Rₓ(p) about p = 0, where x is the segment's decision variables. The solvers
+  // use the first and second derivatives of the cost and constraints with
+  // respect to p at p = 0. By the chain rule, these depend only on the first
+  // and second derivatives of Rₓ(p) at p = 0. The expansion has the same first
+  // and second derivatives there.
+  RealVector<Scalar> tangent_variables(int rows) {
+    RealVector<Scalar> p(rows);
+    for (int i = 0; i < rows; ++i) {
+      m_tangent_variables.push_back(p[i]);
+    }
+    return p;
+  }
+
+  // Sets the decision variables to x and each unit vector's tangent basis to
+  // the basis the sphere's retraction uses at x
+  void set_decision_variables(RealVector<Scalar>& x_ad, const DenseVector& x) {
+    x_ad.set_value(x);
+    for (auto& [offset, B] : m_tangent_bases) {
+      B.set_value(
+          SphereManifold<Scalar>::tangent_basis(x.segment(offset, B.rows())));
+    }
+  }
+
+  // Returns the variables autodiff differentiates with respect to: the
+  // Euclidean decision variables and the nonlinear segments' tangent variables,
+  // in tangent coordinate order
+  gch::small_vector<Real<Scalar>> derivative_variables() {
+    if (m_tangent_variables.empty()) {
+      return m_decision_variables;
+    }
+
+    gch::small_vector<Real<Scalar>> wrt;
+    wrt.reserve(m_manifold.tangent_dimension());
+    int ambient = 0;
+    auto tangent = m_tangent_variables.begin();
+    for (const auto& segment : m_manifold.nonlinear_segments()) {
+      while (ambient < segment.ambient_offset()) {
+        wrt.push_back(m_decision_variables[ambient++]);
+      }
+      for (int i = 0; i < segment.tangent_size(); ++i) {
+        wrt.push_back(*tangent++);
+      }
+      ambient += segment.ambient_size();
+    }
+    while (ambient < static_cast<int>(m_decision_variables.size())) {
+      wrt.push_back(m_decision_variables[ambient++]);
+    }
+    return wrt;
+  }
+
   // Appends a matrix of decision variables without recording which manifold
   // they lie on
   RealMatrix<Scalar> create_decision_variables(int rows, int cols) {
@@ -569,6 +695,7 @@ class Problem {
     using enum SetupTimeTracerID;
 
     RealVector<Scalar> x_ad{m_decision_variables};
+    RealVector<Scalar> wrt{derivative_variables()};
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
@@ -589,11 +716,11 @@ class Problem {
 
     // Set up gradient autodiff
     PhaseTimeTracer phase_tracer{ad_setup_tracers[GRADIENT]};
-    Gradient g{f, x_ad};
+    Gradient g{f, wrt};
 
     // Set up Lagrangian Hessian autodiff
     phase_tracer.next(ad_setup_tracers[HESSIAN]);
-    Hessian<Scalar, Eigen::Lower> H{f, x_ad};
+    Hessian<Scalar, Eigen::Lower> H{f, wrt};
 
     phase_tracer.stop();
     setup_tracer.stop();
@@ -618,21 +745,21 @@ class Problem {
 
     // Automatically scale the cost. The problem scaling procedure is
     // described in more detail in docs/algorithms.md#problem-scaling.
-    x_ad.set_value(x);
+    set_decision_variables(x_ad, x);
     const ProblemScaling<Scalar> scaling{g.value()};
 
     NewtonMatrixCallbacks<Scalar> matrix_callbacks{
         m_manifold,
         [&](const DenseVector& x) -> Scalar {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * f.value();
         },
         [&](const DenseVector& x) -> SparseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * g.value();
         },
         [&](const DenseVector& x) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * H.value();
         },
         scaling};
@@ -648,6 +775,7 @@ class Problem {
     using enum SetupTimeTracerID;
 
     RealVector<Scalar> x_ad{m_decision_variables};
+    RealVector<Scalar> wrt{derivative_variables()};
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
@@ -673,23 +801,23 @@ class Problem {
 
     // Set up gradient autodiff
     PhaseTimeTracer phase_tracer{ad_setup_tracers[GRADIENT]};
-    Gradient g{f, x_ad};
+    Gradient g{f, wrt};
 
     phase_tracer.next(ad_setup_tracers[HESSIAN]);
 
     // Set up cost part of Lagrangian Hessian autodiff
     PhaseTimeTracer hessian_phase_tracer{ad_setup_tracers[HESSIAN_COST]};
-    Hessian<Scalar, Eigen::Lower> H_f{f, x_ad};
+    Hessian<Scalar, Eigen::Lower> H_f{f, wrt};
 
     // Set up constraint part of Lagrangian Hessian autodiff
     hessian_phase_tracer.next(ad_setup_tracers[HESSIAN_CONSTRAINTS]);
-    Hessian<Scalar, Eigen::Lower> H_c{-y_ad.T() * c_e_ad, x_ad};
+    Hessian<Scalar, Eigen::Lower> H_c{-y_ad.T() * c_e_ad, wrt};
 
     hessian_phase_tracer.stop();
 
     // Set up equality constraint Jacobian autodiff
     phase_tracer.next(ad_setup_tracers[EQUALITY_JACOBIAN]);
-    Jacobian A_e{c_e_ad, x_ad};
+    Jacobian A_e{c_e_ad, wrt};
 
     phase_tracer.stop();
     setup_tracer.stop();
@@ -720,36 +848,36 @@ class Problem {
     // Automatically scale the cost and constraints. The problem scaling
     // procedure is described in more detail in
     // docs/algorithms.md#problem-scaling.
-    x_ad.set_value(x);
+    set_decision_variables(x_ad, x);
     const ProblemScaling<Scalar> scaling{g.value(), A_e.value()};
 
     SQPMatrixCallbacks<Scalar> matrix_callbacks{
         m_manifold,
         num_equality_constraints,
         [&](const DenseVector& x) -> Scalar {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * f.value();
         },
         [&](const DenseVector& x) -> SparseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * g.value();
         },
         [&](const DenseVector& x, const DenseVector& y) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
           return scaling.f * H_f.value() + H_c.value();
         },
         [&](const DenseVector& x, const DenseVector& y) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
           return H_c.value();
         },
         [&](const DenseVector& x) -> DenseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_e.cwiseProduct(c_e_ad.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_e.asDiagonal() * A_e.value();
         },
         scaling};
@@ -765,6 +893,8 @@ class Problem {
     using enum SetupTimeTracerID;
 
     RealVector<Scalar> x_ad{m_decision_variables};
+    gch::small_vector<Real<Scalar>> wrt_variables = derivative_variables();
+    RealVector<Scalar> wrt{wrt_variables};
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
@@ -793,28 +923,28 @@ class Problem {
 
     // Set up gradient autodiff
     PhaseTimeTracer phase_tracer{ad_setup_tracers[GRADIENT]};
-    Gradient g{f, x_ad};
+    Gradient g{f, wrt};
 
     phase_tracer.next(ad_setup_tracers[HESSIAN]);
 
     // Set up cost part of Lagrangian Hessian autodiff
     PhaseTimeTracer hessian_phase_tracer{ad_setup_tracers[HESSIAN_COST]};
-    Hessian<Scalar, Eigen::Lower> H_f{f, x_ad};
+    Hessian<Scalar, Eigen::Lower> H_f{f, wrt};
 
     // Set up constraint part of Lagrangian Hessian autodiff
     hessian_phase_tracer.next(ad_setup_tracers[HESSIAN_CONSTRAINTS]);
     Hessian<Scalar, Eigen::Lower> H_c{-y_ad.T() * c_e_ad - z_ad.T() * c_i_ad,
-                                      x_ad};
+                                      wrt};
 
     hessian_phase_tracer.stop();
 
     // Set up equality constraint Jacobian autodiff
     phase_tracer.next(ad_setup_tracers[EQUALITY_JACOBIAN]);
-    Jacobian A_e{c_e_ad, x_ad};
+    Jacobian A_e{c_e_ad, wrt};
 
     // Set up inequality constraint Jacobian autodiff
     phase_tracer.next(ad_setup_tracers[INEQUALITY_JACOBIAN]);
-    Jacobian A_i{c_i_ad, x_ad};
+    Jacobian A_i{c_i_ad, wrt};
 
     phase_tracer.stop();
     setup_tracer.stop();
@@ -848,7 +978,7 @@ class Problem {
 #endif
 
     const auto [bound_constraint_mask, bounds, conflicting_bound_indices] =
-        get_bounds<Scalar>(m_decision_variables, m_inequality_constraints,
+        get_bounds<Scalar>(wrt_variables, m_inequality_constraints,
                            A_i.value());
     if (!conflicting_bound_indices.empty()) {
       if (options.diagnostics) {
@@ -859,13 +989,22 @@ class Problem {
     }
 
 #ifdef SLEIPNIR_ENABLE_BOUND_PROJECTION
-    project_onto_bounds(x, bounds);
+    // The bounds are indexed by tangent coordinate. Only Euclidean decision
+    // variables, whose tangent coordinates are themselves, can be bounded.
+    gch::small_vector<std::pair<Scalar, Scalar>> decision_variable_bounds(
+        x.rows(), {-std::numeric_limits<Scalar>::infinity(),
+                   std::numeric_limits<Scalar>::infinity()});
+    for (const auto& run : m_manifold.euclidean_runs()) {
+      std::copy_n(bounds.begin() + run.tangent_offset, run.size,
+                  decision_variable_bounds.begin() + run.ambient_offset);
+    }
+    project_onto_bounds(x, decision_variable_bounds);
 #endif
 
     // Automatically scale the cost and constraints. The problem scaling
     // procedure is described in more detail in
     // docs/algorithms.md#problem-scaling.
-    x_ad.set_value(x);
+    set_decision_variables(x_ad, x);
     const ProblemScaling<Scalar> scaling{g.value(), A_e.value(), A_i.value()};
 
     IPMMatrixCallbacks<Scalar> matrix_callbacks{
@@ -873,41 +1012,41 @@ class Problem {
         num_equality_constraints,
         num_inequality_constraints,
         [&](const DenseVector& x) -> Scalar {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * f.value();
         },
         [&](const DenseVector& x) -> SparseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.f * g.value();
         },
         [&](const DenseVector& x, const DenseVector& y,
             const DenseVector& z) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
           z_ad.set_value(scaling.c_i.cwiseProduct(z));
           return scaling.f * H_f.value() + H_c.value();
         },
         [&](const DenseVector& x, const DenseVector& y,
             const DenseVector& z) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           y_ad.set_value(scaling.c_e.cwiseProduct(y));
           z_ad.set_value(scaling.c_i.cwiseProduct(z));
           return H_c.value();
         },
         [&](const DenseVector& x) -> DenseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_e.cwiseProduct(c_e_ad.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_e.asDiagonal() * A_e.value();
         },
         [&](const DenseVector& x) -> DenseVector {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_i.cwiseProduct(c_i_ad.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
-          x_ad.set_value(x);
+          set_decision_variables(x_ad, x);
           return scaling.c_i.asDiagonal() * A_i.value();
         },
         scaling};
