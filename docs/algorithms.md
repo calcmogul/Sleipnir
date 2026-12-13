@@ -440,9 +440,11 @@ The algorithm is described in more detail in section 3.8 of [^2].
 
 Decision variables created with the following functions lie on a manifold M embedded in ℝⁿ.
 
-| Function                                    | Manifold                    |
-| ------------------------------------------- | --------------------------- |
-| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ |
+| Function                                    | Manifold                       |
+| ------------------------------------------- | ------------------------------ |
+| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ    |
+| `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers |
+| `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
 
 ### Retractions
 
@@ -500,11 +502,51 @@ With c = xᵀy and n = ‖Bᵀy‖, a unit vector y is cx + BBᵀy, so the geode
 
 θ/n is evaluated as 1/c (1 − n²/(3c²)) when n⁴/(5c⁴) < ε, below which the series' remaining terms are negligible.
 
-### Constraints on manifold variables
-
-`operator==` on `UnitVector` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+#### SO(2)
 
 ```
+  R_z(p) = z exp(ip)
+```
+
+where z = cos θ + i sin θ, p is an angle in radians, and exp(ip) is the group exponential of p (equations (25) and (114) of [^6]). Its second-order Taylor polynomial is
+
+```
+  R_z(p) = z(1 − p²/2 + ip) + O(p³)
+```
+
+R_z(p) = w gives exp(ip) = z̄w, so
+
+```
+  log_z(w) = atan2(Im(z̄w), Re(z̄w))
+```
+
+#### SO(3)
+
+```
+  R_q(p) = q exp(p/2)
+```
+
+where p is a rotation vector in the body frame, exp(φ) = [cos‖φ‖, sin‖φ‖ φ/‖φ‖] in (w, x, y, z) order, and exp(p/2) is the group exponential of p as a unit quaternion (equations (25) and (132) of [^6]). Its second-order Taylor polynomial is
+
+```
+  R_q(p) = q (1 − ‖p‖²/8, p/2) + O(‖p‖³)
+```
+
+R_q(p) = y gives exp(p/2) = q⁻¹y = r. Choosing the sign of r so r_w ≥ 0, with n = ‖r_u‖ and θ = atan2(n, r_w),
+
+```
+  log_q(y) = 2θ/n r_u
+```
+
+which is the geodesic distance 2θ times the unit rotation axis. 2θ/n is evaluated as 2/r_w (1 − n²/(3r_w²)) when n⁴/(5r_w⁴) < ε.
+
+### Constraints on manifold variables
+
+`operator==` on `UnitVector`, `Rotation2`, and `Rotation3` constrains the logarithm of the relative value. That gives one equation per tangent dimension, with Jacobian I at the solution:
+
+```
+  Rotation2:  angle(z₂⁻¹ z₁) = 0                   (1 equation)
+  Rotation3:  rotation vector of q₂⁻¹ q₁ = 0       (3 equations)
   UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
 ```
 
@@ -521,3 +563,5 @@ log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b (equation (10.6
 [^4]: Lai, Z. and Yoshise, A. "Riemannian Interior Point Methods for Constrained Optimization on Manifolds", 2024. [https://arxiv.org/abs/2203.09762](https://arxiv.org/abs/2203.09762)
 
 [^5]: Obara, M., Okuno, T., and Takeda, A. "Sequential Quadratic Optimization for Nonlinear Optimization Problems on Riemannian Manifolds", 2022. [https://arxiv.org/abs/2009.07153](https://arxiv.org/abs/2009.07153)
+
+[^6]: Solà, J., Deray, J., and Atchuthan, D. "A micro Lie theory for state estimation in robotics", 2021. [https://arxiv.org/abs/1812.01537](https://arxiv.org/abs/1812.01537)

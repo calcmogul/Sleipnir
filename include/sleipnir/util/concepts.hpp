@@ -127,6 +127,9 @@ concept SleipnirRealMatrixLike =
     SleipnirType<T> && RealMatrixLike<T> &&
     std::same_as<typename std::decay_t<T>::Scalar, Scalar>;
 
+template <typename Scalar>
+class Real;
+
 /// Whether T is a real scalar autodiff expression with the given scalar
 /// type.
 ///
@@ -134,8 +137,7 @@ concept SleipnirRealMatrixLike =
 /// @tparam Scalar Scalar type.
 template <typename T, typename Scalar>
 concept SleipnirRealScalarLike =
-    SleipnirType<T> && RealScalarLike<T> &&
-    std::same_as<typename std::decay_t<T>::Scalar, Scalar>;
+    std::derived_from<std::decay_t<T>, Real<Scalar>>;
 
 template <typename Scalar>
 class UnitVector;

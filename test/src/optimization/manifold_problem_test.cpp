@@ -6,12 +6,15 @@
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
 
+#include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
 #include <Eigen/Geometry>
+#include <Eigen/SparseCore>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -19,10 +22,17 @@
 #include <sleipnir/autodiff/expression_type.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/real.hpp>
+#include <sleipnir/autodiff/rotation2.hpp>
+#include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/problem.hpp>
+#include <sleipnir/optimization/solver/control_flow.hpp>
 #include <sleipnir/optimization/solver/exit_status.hpp>
 #include <sleipnir/optimization/solver/iteration_info.hpp>
+#include <sleipnir/optimization/solver/util/product_manifold.hpp>
+#include <sleipnir/optimization/solver/util/so2_manifold.hpp>
+#include <sleipnir/optimization/solver/util/so3_manifold.hpp>
+#include <sleipnir/optimization/solver/util/sphere_manifold.hpp>
 
 #include "catch_matchers.hpp"
 #include "catch_string_converters.hpp"
@@ -129,4 +139,235 @@ TEMPLATE_TEST_CASE(
         slp::ExitStatus::SUCCESS);
 
   CHECK_THAT(n.value(), WithinAbs(m.value(), solution_tolerance<T>(10)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Wahba's problem", "[Problem][Manifold]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  const Eigen::Quaternion<T> q_true{Eigen::AngleAxis<T>{
+      T(2.5), Eigen::Vector3<T>{T(1), T(-2), T(0.5)}.normalized()}};
+
+  const std::vector<Eigen::Vector3<T>> body_vectors{
+      {T(1), T(0), T(0)}, {T(0), T(1), T(0)}, {T(0.5), T(0.5), T(0.7)}};
+
+  // Initial guesses from the identity to nearly opposite the solution
+  auto initial_angle = GENERATE(0.0, 1.0, 3.0);
+
+  slp::Problem<T> problem;
+  auto q = problem.rotation3_decision_variable();
+  q.set_value(Eigen::Quaternion<T>{Eigen::AngleAxis<T>{
+      T(initial_angle), Eigen::Vector3<T>{T(0.3), T(1), T(0)}.normalized()}});
+
+  slp::Real cost{T(0)};
+  for (const auto& v : body_vectors) {
+    Eigen::Vector3<T> w = q_true * v;
+    cost += (q * v - w).squared_norm();
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 0, 4);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  // q and −q are the same rotation
+  using std::abs;
+  CHECK_THAT(abs(q.value().dot(q_true)),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Rotation averaging", "[Problem][Manifold]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  const std::vector<Eigen::Quaternion<T>> rotations{
+      Eigen::Quaternion<T>{Eigen::AngleAxis<T>{
+          T(0.3), Eigen::Vector3<T>{T(1), T(0), T(0)}.normalized()}},
+      Eigen::Quaternion<T>{Eigen::AngleAxis<T>{
+          T(0.5), Eigen::Vector3<T>{T(0), T(1), T(0.2)}.normalized()}},
+      Eigen::Quaternion<T>{Eigen::AngleAxis<T>{
+          T(-0.4), Eigen::Vector3<T>{T(0.3), T(0.3), T(1)}.normalized()}},
+      Eigen::Quaternion<T>{Eigen::AngleAxis<T>{
+          T(0.2), Eigen::Vector3<T>{T(-1), T(0.5), T(0.5)}.normalized()}}};
+
+  slp::Problem<T> problem;
+  auto q = problem.rotation3_decision_variable();
+
+  std::vector<slp::RealMatrix<T>> residuals;
+  slp::Real cost{T(0)};
+  for (const auto& rotation : rotations) {
+    auto r = (slp::Rotation3{rotation}.inverse() * q).to_vector();
+    cost += r.squared_norm();
+    residuals.push_back(r);
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 0, 4);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  // The minimizer of Σᵢ ‖log(qᵢ⁻¹q)‖² is the Karcher mean, where
+  // Σᵢ log(qᵢ⁻¹q) = 0
+  Eigen::Vector3<T> sum = Eigen::Vector3<T>::Zero();
+  for (auto& r : residuals) {
+    sum += Eigen::Vector3<T>{r.value()};
+  }
+  CHECK_THAT(sum,
+             WithinAbs(Eigen::Vector3<T>::Zero(), solution_tolerance<T>(10)));
+}
+TEMPLATE_TEST_CASE("Problem - 2D point set registration", "[Problem][Manifold]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  using std::cos;
+  using std::sin;
+
+  // The true angle is near π, and the initial guess is on the other side of ±π,
+  // where an angle decision variable would have to wrap
+  const T θ_true(2.8);
+  const Eigen::Matrix2<T> R_true{{cos(θ_true), -sin(θ_true)},
+                                 {sin(θ_true), cos(θ_true)}};
+  const Eigen::Vector2<T> t_true{T(1), T(-0.5)};
+
+  const std::vector<Eigen::Vector2<T>> points{
+      {T(1), T(0)}, {T(0), T(2)}, {T(-1), T(-1)}, {T(2), T(1)}};
+
+  slp::Problem<T> problem;
+  auto z = problem.rotation2_decision_variable();
+  auto t = problem.real_decision_variable(2);
+  z.set_value(T(-2.8));
+
+  slp::Real cost{T(0)};
+  for (const auto& p : points) {
+    Eigen::Vector2<T> measured = R_true * p + t_true;
+    cost += (z * p + t - measured).squared_norm();
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 0, 2);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  CHECK_THAT(z.value(), WithinAbs(θ_true, solution_tolerance<T>(1)));
+  CHECK_THAT(t[0].value(), WithinAbs(t_true[0], solution_tolerance<T>(1)));
+  CHECK_THAT(t[1].value(), WithinAbs(t_true[1], solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Pose estimation with inequality constraints",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  const Eigen::Quaternion<T> q_true{Eigen::AngleAxis<T>{
+      T(1.2), Eigen::Vector3<T>{T(0.2), T(1), T(-0.4)}.normalized()}};
+  const Eigen::Vector3<T> t_true{T(1), T(-0.5), T(2)};
+
+  const std::vector<Eigen::Vector3<T>> points{{T(1), T(0), T(0)},
+                                              {T(0), T(2), T(0)},
+                                              {T(0), T(0), T(-1)},
+                                              {T(1), T(1), T(1)}};
+
+  slp::Problem<T> problem;
+  auto q = problem.rotation3_decision_variable();
+  auto t = problem.real_decision_variable(3);
+
+  slp::Real cost{T(0)};
+  for (const auto& p : points) {
+    Eigen::Vector3<T> measured = q_true * p + t_true;
+    cost += (q * p + t - measured).squared_norm();
+  }
+  problem.minimize(cost);
+
+  // The translation bound is active, so the solution moves off the
+  // unconstrained optimum
+  problem.subject_to(t[2] <= T(1.5));
+  problem.subject_to(t[0] >= T(-5));
+  check_iterates_on_manifold(problem, 0, 4);
+
+  CHECK(problem.inequality_constraint_type() == slp::ExpressionType::LINEAR);
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  CHECK_THAT(t[2].value(), WithinAbs(T(1.5), solution_tolerance<T>(1)));
+  CHECK_THAT(q.value().norm(), WithinAbs(T(1), rounding_tolerance<T>(10)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Manifold derivatives match finite differences",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+  using std::cbrt;
+  using std::sqrt;
+
+  constexpr T ε = std::numeric_limits<T>::epsilon();
+
+  // A cost in the decision variables' ambient coordinates (e₀, e₁, u₀, u₁, u₂,
+  // cos θ, sin θ, q_w, q_x, q_y, q_z) whose gradient is small enough that the
+  // problem isn't scaled
+  auto cost = [](const auto& x) {
+    return T(0.3) * x[0] - T(0.2) * x[1] * x[1] + T(0.5) * x[0] * x[3] +
+           T(0.4) * x[2] * x[2] * x[2] - T(0.6) * x[4] + T(0.7) * x[5] * x[6] +
+           T(0.2) * x[1] * x[7] + T(0.8) * x[8] * x[9] -
+           T(0.5) * x[10] * x[10] * x[2];
+  };
+
+  slp::Problem<T> problem;
+  auto e = problem.real_decision_variable(2);
+  auto u = problem.unit_vector_decision_variable(3);
+  auto r2 = problem.rotation2_decision_variable();
+  auto r3 = problem.rotation3_decision_variable();
+  e.set_value(Eigen::Vector2<T>{T(0.4), T(-0.7)});
+  u.set_value(Eigen::Vector3<T>{T(0.3), T(-0.5), T(0.8)});
+  r2.set_value(T(0.6));
+  r3.set_value(Eigen::Quaternion<T>{T(0.7), T(0.2), T(-0.4), T(0.5)});
+
+  problem.minimize(cost(std::array{e[0], e[1], u[0], u[1], u[2], r2.cos(),
+                                   r2.sin(), r3.w(), r3.x(), r3.y(), r3.z()}));
+
+  Eigen::VectorX<T> x;
+  Eigen::VectorX<T> g;
+  Eigen::MatrixX<T> H;
+  problem.add_callback([&](const slp::IterationInfo<T>& info) {
+    x = info.x;
+    g = info.g;
+    H = Eigen::SparseMatrix<T>{info.H.template selfadjointView<Eigen::Lower>()};
+    return slp::ControlFlow::BREAK;
+  });
+
+  CHECK(problem.solve() == slp::ExitStatus::CALLBACK_REQUESTED_STOP);
+
+  slp::ProductManifold<T> manifold;
+  manifold.append_euclidean(2);
+  manifold.append(slp::sphere_manifold<T>, 3);
+  manifold.append(slp::so2_manifold<T>);
+  manifold.append(slp::so3_manifold<T>);
+  const int k = manifold.tangent_dimension();
+  REQUIRE(g.rows() == k);
+  REQUIRE(H.rows() == k);
+  REQUIRE(H.cols() == k);
+
+  // The cost at the retraction Rₓ(p)
+  auto f = [&](const Eigen::VectorX<T>& p) {
+    Eigen::VectorX<T> y;
+    manifold.retract(x, T(1), p, y);
+    return cost(y);
+  };
+
+  // Central differences have O(h²) truncation plus O(ε/h) rounding error, which
+  // h = ∛ε balances at O(ε^(2/3))
+  const T h = cbrt(ε);
+  for (int i = 0; i < k; ++i) {
+    Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
+    e_i[i] = h;
+    CHECK_THAT((f(e_i) - f(-e_i)) / (T(2) * h), WithinAbs(g[i], T(10) * h * h));
+  }
+
+  // Mixed second differences have O(h²) truncation plus O(ε/h²) rounding error,
+  // which h = ∜ε balances at O(√ε)
+  const T h2 = sqrt(sqrt(ε));
+  for (int i = 0; i < k; ++i) {
+    for (int j = 0; j < k; ++j) {
+      Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
+      Eigen::VectorX<T> e_j = Eigen::VectorX<T>::Zero(k);
+      e_i[i] = h2;
+      e_j[j] = h2;
+      T d2 = (f(e_i + e_j) - f(e_i - e_j) - f(-e_i + e_j) + f(-e_i - e_j)) /
+             (T(4) * h2 * h2);
+      CHECK_THAT(d2, WithinAbs(H(i, j), T(50) * sqrt(ε)));
+    }
+  }
 }

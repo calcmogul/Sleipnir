@@ -11,6 +11,8 @@
 #include <sleipnir/autodiff/jacobian.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/real.hpp>
+#include <sleipnir/autodiff/rotation2.hpp>
+#include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/submatrix.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
 #include <sleipnir/optimization/ocp.hpp>
@@ -39,6 +41,8 @@ void bind_complex_submatrix(nb::module_& autodiff,
                             nb::class_<Submatrix<ComplexMatrix<double>>>& cls);
 void bind_unit_vector(nb::module_& autodiff,
                       nb::class_<UnitVector<double>>& cls);
+void bind_rotation2(nb::class_<Rotation2<double>>& cls);
+void bind_rotation3(nb::class_<Rotation3<double>>& cls);
 
 void bind_gradient(nb::class_<Gradient<double>>& cls);
 void bind_hessian(nb::class_<Hessian<double>>& cls);
