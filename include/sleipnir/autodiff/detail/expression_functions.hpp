@@ -18,6 +18,7 @@
 #include "sleipnir/util/assert.hpp"
 
 namespace slp::detail {
+
 /// Derived expression type for abs().
 ///
 /// @tparam Scalar Scalar type.

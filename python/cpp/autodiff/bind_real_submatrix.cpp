@@ -318,13 +318,17 @@ void bind_real_submatrix(nb::module_& autodiff,
     return nb::make_tuple(self.rows(), self.cols());
   });
   cls.def("value",
-          nb::overload_cast<int, int>(&Submatrix<RealMatrix<double>>::value),
+          nb::overload_cast<int, int>(&Submatrix<RealMatrix<double>>::value,
+                                      nb::const_),
           "row"_a, "col"_a, DOC(slp, Submatrix, value));
-  cls.def("value",
-          nb::overload_cast<int>(&Submatrix<RealMatrix<double>>::value),
-          "index"_a, DOC(slp, Submatrix, value, 2));
-  cls.def("value", nb::overload_cast<>(&Submatrix<RealMatrix<double>>::value),
-          DOC(slp, Submatrix, value, 3));
+  cls.def(
+      "value",
+      nb::overload_cast<int>(&Submatrix<RealMatrix<double>>::value, nb::const_),
+      "index"_a, DOC(slp, Submatrix, value, 2));
+  cls.def(
+      "value",
+      nb::overload_cast<>(&Submatrix<RealMatrix<double>>::value, nb::const_),
+      DOC(slp, Submatrix, value, 3));
   cls.def(
       "cwise_map",
       [](const Submatrix<RealMatrix<double>>& self,

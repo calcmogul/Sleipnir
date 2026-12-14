@@ -13,6 +13,7 @@
 
 #include "sleipnir/autodiff/detail/entry.hpp"
 #include "sleipnir/autodiff/detail/sleipnir_base.hpp"
+#include "sleipnir/autodiff/detail/value_tape.hpp"
 #include "sleipnir/autodiff/matrix_fwd.hpp"
 #include "sleipnir/autodiff/slice.hpp"
 #include "sleipnir/util/assert.hpp"
@@ -690,14 +691,16 @@ class Submatrix : public detail::SleipnirBase {
   /// @param row The row of the element to return.
   /// @param col The column of the element to return.
   /// @return An element of the submatrix.
-  ElementValue value(int row, int col) { return (*this)[row, col].value(); }
+  ElementValue value(int row, int col) const {
+    return (*this)[row, col].value();
+  }
 
   /// Returns an element of the submatrix.
   ///
   /// @param index The index of the element to return.
   /// @pre 0 ≤ index < rows() · cols().
   /// @return An element of the submatrix.
-  ElementValue value(int index) {
+  ElementValue value(int index) const {
     slp_assert(index >= 0 && index < rows() * cols());
     return value(index / cols(), index % cols());
   }
@@ -705,16 +708,8 @@ class Submatrix : public detail::SleipnirBase {
   /// Returns the contents of the submatrix.
   ///
   /// @return The contents of the submatrix.
-  Eigen::MatrixX<ElementValue> value() {
-    Eigen::MatrixX<ElementValue> result{rows(), cols()};
-
-    for (int row = 0; row < rows(); ++row) {
-      for (int col = 0; col < cols(); ++col) {
-        result[row, col] = value(row, col);
-      }
-    }
-
-    return result;
+  Eigen::MatrixX<ElementValue> value() const {
+    return detail::matrix_value(*this);
   }
 
   /// Transforms the matrix coefficient-wise with a unary operator.

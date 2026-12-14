@@ -12,6 +12,7 @@
 #include <limits>  // IWYU pragma: keep
 #include <optional>
 #include <ranges>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -21,6 +22,7 @@
 
 #include "sleipnir/autodiff/complex.hpp"
 #include "sleipnir/autodiff/detail/expression.hpp"
+#include "sleipnir/autodiff/detail/value_tape.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/autodiff/gradient.hpp"
 #include "sleipnir/autodiff/hessian.hpp"
@@ -1141,6 +1143,7 @@ class Problem {
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
+    detail::ValueTape<Scalar> f_tape{std::span{&f, 1}};
 
     gch::small_vector<
         std::function<ControlFlow(const IterationInfo<Scalar>& info)>>
@@ -1194,7 +1197,7 @@ class Problem {
         m_product_manifold,
         [&](const DenseVector& x) -> Scalar {
           x_ad.set_value(x);
-          return scaling.f * f.value();
+          return scaling.f * f_tape.value()[0];
         },
         [&](const DenseVector& x) -> SparseVector {
           x_ad.set_value(x);
@@ -1228,6 +1231,7 @@ class Problem {
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
+    detail::ValueTape<Scalar> f_tape{std::span{&f, 1}};
 
     int num_equality_constraints = m_equality_constraints.size();
 
@@ -1241,7 +1245,10 @@ class Problem {
       iteration_callbacks.emplace_back(callback);
     }
 
+    // Set up equality constraints
     RealVector<Scalar> c_e_ad{m_equality_constraints};
+    detail::ValueTape<Scalar> c_e_tape{c_e_ad};
+
     RealVector<Scalar> y_ad(num_equality_constraints);
 
     TimeTracerTree<SetupTimeTracer, sqp_setup_time_trace> ad_setup_tracers{
@@ -1304,7 +1311,7 @@ class Problem {
         num_equality_constraints,
         [&](const DenseVector& x) -> Scalar {
           x_ad.set_value(x);
-          return scaling.f * f.value();
+          return scaling.f * f_tape.value()[0];
         },
         [&](const DenseVector& x) -> SparseVector {
           x_ad.set_value(x);
@@ -1322,7 +1329,7 @@ class Problem {
         },
         [&](const DenseVector& x) -> DenseVector {
           x_ad.set_value(x);
-          return scaling.c_e.cwiseProduct(c_e_ad.value());
+          return scaling.c_e.cwiseProduct(c_e_tape.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
           x_ad.set_value(x);
@@ -1357,6 +1364,7 @@ class Problem {
 
     // Set up cost function
     Real f = m_f.value_or(Scalar(0));
+    detail::ValueTape<Scalar> f_tape{std::span{&f, 1}};
 
     int num_equality_constraints = m_equality_constraints.size();
     int num_inequality_constraints = m_inequality_constraints.size();
@@ -1371,8 +1379,14 @@ class Problem {
       iteration_callbacks.emplace_back(callback);
     }
 
+    // Set up equality constraints
     RealVector<Scalar> c_e_ad{m_equality_constraints};
+    detail::ValueTape<Scalar> c_e_tape{c_e_ad};
+
+    // Set up inequality constraints
     RealVector<Scalar> c_i_ad{m_inequality_constraints};
+    detail::ValueTape<Scalar> c_i_tape{c_i_ad};
+
     RealVector<Scalar> y_ad(num_equality_constraints);
     RealVector<Scalar> z_ad(num_inequality_constraints);
 
@@ -1471,7 +1485,7 @@ class Problem {
         num_inequality_constraints,
         [&](const DenseVector& x) -> Scalar {
           x_ad.set_value(x);
-          return scaling.f * f.value();
+          return scaling.f * f_tape.value()[0];
         },
         [&](const DenseVector& x) -> SparseVector {
           x_ad.set_value(x);
@@ -1493,7 +1507,7 @@ class Problem {
         },
         [&](const DenseVector& x) -> DenseVector {
           x_ad.set_value(x);
-          return scaling.c_e.cwiseProduct(c_e_ad.value());
+          return scaling.c_e.cwiseProduct(c_e_tape.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
           x_ad.set_value(x);
@@ -1501,7 +1515,7 @@ class Problem {
         },
         [&](const DenseVector& x) -> DenseVector {
           x_ad.set_value(x);
-          return scaling.c_i.cwiseProduct(c_i_ad.value());
+          return scaling.c_i.cwiseProduct(c_i_tape.value());
         },
         [&](const DenseVector& x) -> SparseMatrix {
           x_ad.set_value(x);

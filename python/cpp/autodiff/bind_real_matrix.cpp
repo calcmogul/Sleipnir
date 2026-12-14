@@ -379,11 +379,13 @@ void bind_real_matrix(nb::module_& autodiff,
   cls.def_prop_ro("shape", [](const RealMatrix<double>& self) {
     return nb::make_tuple(self.rows(), self.cols());
   });
-  cls.def("value", nb::overload_cast<int, int>(&RealMatrix<double>::value),
+  cls.def("value",
+          nb::overload_cast<int, int>(&RealMatrix<double>::value, nb::const_),
           "row"_a, "col"_a, DOC(slp, Matrix, value));
-  cls.def("value", nb::overload_cast<int>(&RealMatrix<double>::value),
+  cls.def("value",
+          nb::overload_cast<int>(&RealMatrix<double>::value, nb::const_),
           "index"_a, DOC(slp, Matrix, value, 2));
-  cls.def("value", nb::overload_cast<>(&RealMatrix<double>::value),
+  cls.def("value", nb::overload_cast<>(&RealMatrix<double>::value, nb::const_),
           DOC(slp, Matrix, value, 3));
   cls.def(
       "cwise_map",

@@ -274,11 +274,11 @@ void bind_complex_submatrix(nb::module_& autodiff,
   cls.def_prop_ro("shape", [](const S& self) {
     return nb::make_tuple(self.rows(), self.cols());
   });
-  cls.def("value", nb::overload_cast<int, int>(&S::value), "row"_a, "col"_a,
-          DOC(slp, Submatrix, value));
-  cls.def("value", nb::overload_cast<int>(&S::value), "index"_a,
+  cls.def("value", nb::overload_cast<int, int>(&S::value, nb::const_), "row"_a,
+          "col"_a, DOC(slp, Submatrix, value));
+  cls.def("value", nb::overload_cast<int>(&S::value, nb::const_), "index"_a,
           DOC(slp, Submatrix, value, 2));
-  cls.def("value", nb::overload_cast<>(&S::value),
+  cls.def("value", nb::overload_cast<>(&S::value, nb::const_),
           DOC(slp, Submatrix, value, 3));
   def_complex_cwise_map(cls, DOC(slp, Submatrix, cwise_transform));
   cls.def("exp", &S::exp, DOC(slp, Submatrix, exp));

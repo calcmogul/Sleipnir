@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <ranges>
 #include <source_location>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -18,6 +19,7 @@
 #include "sleipnir/autodiff/detail/expression.hpp"
 #include "sleipnir/autodiff/detail/expression_functions.hpp"
 #include "sleipnir/autodiff/detail/expression_graph.hpp"
+#include "sleipnir/autodiff/detail/expression_tape.hpp"
 #include "sleipnir/autodiff/detail/sleipnir_base.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/autodiff/matrix_fwd.hpp"
@@ -47,6 +49,9 @@ template <typename Scalar>
 Matrix<Real<Scalar>, Dynamic, 1> gradient_tree(
     const detail::ExpressionGraph<Scalar>& top_list,
     const Matrix<Real<Scalar>, Dynamic, 1>& wrt);
+
+template <typename Scalar>
+class ValueTape;
 
 }  // namespace detail
 
@@ -118,7 +123,6 @@ class Real : public detail::SleipnirBase {
   Real<Scalar>& operator=(RealScalarLike auto value) {
     expr =
         detail::make_expression_ptr<detail::ConstantExpression<Scalar>>(value);
-    m_graph_initialized = false;
 
     return *this;
   }
@@ -141,15 +145,20 @@ class Real : public detail::SleipnirBase {
 
   /// Returns the value of this variable.
   ///
+  /// This traverses the variable's expression graph each time it's called.
+  ///
   /// @return The value of this variable.
-  Scalar value() {
-    if (!m_graph_initialized) {
-      m_graph = detail::topological_sort(expr);
-      m_graph_initialized = true;
+  Scalar value() const {
+    // A leaf's value is already up to date
+    if (expr->is_leaf) {
+      return expr->val;
     }
-    detail::update_values(m_graph);
 
-    return Scalar(expr->val);
+    detail::Expression<Scalar>* root = expr.get();
+    detail::ExpressionTape<Scalar> tape{
+        std::span<detail::Expression<Scalar>* const>{&root, 1}};
+    tape.update_values();
+    return tape.root_value(0);
   }
 
   /// Returns the type of this expression (constant, linear, quadratic, or
@@ -329,13 +338,6 @@ class Real : public detail::SleipnirBase {
   detail::ExpressionPtr<Scalar> expr =
       detail::make_expression_ptr<detail::DecisionVariableExpression<Scalar>>();
 
-  /// Used to update the value of this variable based on the values of its
-  /// dependent variables
-  detail::ExpressionGraph<Scalar> m_graph;
-
-  /// Used for lazy initialization of m_graph
-  bool m_graph_initialized = false;
-
   template <typename Scalar>
   friend Real<Scalar> abs(const Real<Scalar>& x);
   template <typename Scalar>
@@ -433,6 +435,8 @@ class Real : public detail::SleipnirBase {
   friend class Jacobian;
   template <typename Scalar>
   friend class Problem;
+  template <typename Scalar>
+  friend class detail::ValueTape;
 };
 
 // @cond Suppress Doxygen

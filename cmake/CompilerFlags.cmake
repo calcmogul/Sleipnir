@@ -4,8 +4,13 @@ function(compiler_flags target)
 
         if(${CMAKE_CXX_COMPILER_ID} STREQUAL "GNU")
             # Suppress the following warnings:
+            #   * -Wmaybe-uninitialized (false positives from Eigen's GEMM kernel
+            #     with autodiff types)
             #   * -Wpsabi (notes about a GCC 10.1 ABI change on aarch64)
-            target_compile_options(${target} PRIVATE -Wno-psabi)
+            target_compile_options(
+                ${target}
+                PRIVATE -Wno-maybe-uninitialized -Wno-psabi
+            )
         elseif(${CMAKE_CXX_COMPILER_ID} MATCHES "Clang")
             # Suppress the following warnings:
             #   * -Wtautological-compare (false positives from Matrix's

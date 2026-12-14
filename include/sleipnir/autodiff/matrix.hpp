@@ -24,6 +24,7 @@
 #include "sleipnir/autodiff/detail/entry.hpp"
 #include "sleipnir/autodiff/detail/expression_graph.hpp"
 #include "sleipnir/autodiff/detail/matrix_storage.hpp"
+#include "sleipnir/autodiff/detail/value_tape.hpp"
 #include "sleipnir/autodiff/matrix_fwd.hpp"
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/autodiff/slice.hpp"
@@ -1155,27 +1156,21 @@ class Matrix : public detail::MatrixStorage<Element_> {
   /// @param row The row of the element to return.
   /// @param col The column of the element to return.
   /// @return An element of the matrix.
-  ElementValue value(int row, int col) { return (*this)[row, col].value(); }
+  ElementValue value(int row, int col) const {
+    return (*this)[row, col].value();
+  }
 
   /// Returns an element of the matrix.
   ///
   /// @param index The index of the element to return.
   /// @return An element of the matrix.
-  ElementValue value(int index) { return (*this)[index].value(); }
+  ElementValue value(int index) const { return (*this)[index].value(); }
 
   /// Returns the contents of the matrix.
   ///
   /// @return The contents of the matrix.
-  Eigen::MatrixX<ElementValue> value() {
-    Eigen::MatrixX<ElementValue> result{rows(), cols()};
-
-    for (int row = 0; row < rows(); ++row) {
-      for (int col = 0; col < cols(); ++col) {
-        result[row, col] = value(row, col);
-      }
-    }
-
-    return result;
+  Eigen::MatrixX<ElementValue> value() const {
+    return detail::matrix_value(*this);
   }
 
   /// Converts the Matrix to an Eigen matrix.

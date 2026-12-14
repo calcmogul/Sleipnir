@@ -110,7 +110,7 @@ class Complex : public detail::SleipnirBase {
   /// Returns the value of this variable.
   ///
   /// @return The value of this variable.
-  std::complex<Scalar> value() {
+  std::complex<Scalar> value() const {
     return std::complex<Scalar>{m_real.value(), m_imag.value()};
   }
 
