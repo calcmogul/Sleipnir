@@ -633,6 +633,55 @@ def test_edge_pushing_petro_figure_1() -> None:
         assert H[1, 1] == pytest.approx(-p / (x1 * x1), rel=8 * ε, abs=0)
 
 
+def test_linear_node_elimination() -> None:
+    x = RealMatrix(3)
+
+    # Each term exercises a different elimination case:
+    #
+    #   sin(x₀ + x₁ − x₂): chain of sums with one parent each
+    #   exp(2x₁) cos(2x₁): constant multiple with two parents
+    #   (x₀ + x₂)²: sum with two parents and two children (not eliminated)
+    #   (3x₂)²: eliminated node as both arguments of a product
+    #   exp(x₀ − x₀ + x₁): expansion terms that cancel
+    #   log(x₁ + x₀/4): quotient by a constant
+    two_x1 = 2.0 * x[1]
+    x0_plus_x2 = x[0] + x[2]
+    three_x2 = 3.0 * x[2]
+    f = (
+        autodiff.sin(x[0] + x[1] - x[2])
+        + autodiff.exp(two_x1) * autodiff.cos(two_x1)
+        + x0_plus_x2 * x0_plus_x2
+        + three_x2 * three_x2
+        + autodiff.exp(x[0] - x[0] + x[1])
+        + autodiff.log(x[1] + x[0] / 4.0)
+    )
+
+    hessian = Hessian(f, x)
+
+    for point in [(1.0, 2.0, 3.0), (-0.5, 0.25, 1.5)]:
+        x.set_value(np.array(point).reshape(3, 1))
+        x0, x1, x2 = point
+
+        v = np.array([1.0, 1.0, -1.0])
+        w = np.array([0.25, 1.0, 0.0])
+        s = x1 + x0 / 4.0
+
+        expected_H = -math.sin(x0 + x1 - x2) * np.outer(v, v) - np.outer(w, w) / (s * s)
+        expected_H[1, 1] += -8.0 * math.exp(2.0 * x1) * math.sin(2.0 * x1)
+        expected_H[1, 1] += math.exp(x1)
+        expected_H[0, 0] += 2.0
+        expected_H[0, 2] += 2.0
+        expected_H[2, 0] += 2.0
+        expected_H[2, 2] += 2.0 + 18.0
+
+        np.testing.assert_allclose(
+            hessian.value().todense(), expected_H, rtol=0.0, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            hessian.get().value(), expected_H, rtol=0.0, atol=1e-12
+        )
+
+
 def test_constant_contributions() -> None:
     x = RealMatrix(2)
 

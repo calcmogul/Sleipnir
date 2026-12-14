@@ -944,6 +944,59 @@ TEMPLATE_TEST_CASE("Hessian - Edge pushing (Petro) figure 1", "[Hessian]",
   }
 }
 
+TEMPLATE_TEST_CASE("Hessian - Linear node elimination", "[Hessian]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+  using std::cos;
+  using std::exp;
+  using std::sin;
+
+  slp::scope_exit exit{
+      [] { CHECK(slp::global_pool_resource().blocks_in_use() == 0u); }};
+
+  slp::RealVector<T> x{3};
+
+  // Each term exercises a different elimination case:
+  //
+  //   sin(x₀ + x₁ − x₂): chain of sums with one parent each
+  //   exp(2x₁) cos(2x₁): constant multiple with two parents
+  //   (x₀ + x₂)²: sum with two parents and two children (not eliminated)
+  //   (3x₂)²: eliminated node as both arguments of a product
+  //   exp(x₀ − x₀ + x₁): expansion terms that cancel
+  //   log(x₁ + x₀/4): quotient by a constant
+  slp::Real two_x1 = T(2) * x[1];
+  slp::Real sum = x[0] + x[2];
+  slp::Real three_x2 = T(3) * x[2];
+  auto f = slp::sin(x[0] + x[1] - x[2]) + slp::exp(two_x1) * slp::cos(two_x1) +
+           sum * sum + three_x2 * three_x2 + slp::exp(x[0] - x[0] + x[1]) +
+           slp::log(x[1] + x[0] / T(4));
+
+  slp::Hessian<T, Eigen::Lower | Eigen::Upper> H{f, x};
+
+  for (const auto& point : {Eigen::Vector<T, 3>{T(1), T(2), T(3)},
+                            Eigen::Vector<T, 3>{T(-0.5), T(0.25), T(1.5)}}) {
+    x.set_value(point);
+    const T x0 = point[0];
+    const T x1 = point[1];
+    const T x2 = point[2];
+
+    Eigen::Vector<T, 3> v{T(1), T(1), T(-1)};
+    Eigen::Vector<T, 3> w{T(0.25), T(1), T(0)};
+    const T s = x1 + x0 / T(4);
+
+    Eigen::Matrix<T, 3, 3> expected_H =
+        -sin(x0 + x1 - x2) * v * v.transpose() - w * w.transpose() / (s * s);
+    expected_H(1, 1) += T(-8) * exp(T(2) * x1) * sin(T(2) * x1) + exp(x1);
+    expected_H(0, 0) += T(2);
+    expected_H(0, 2) += T(2);
+    expected_H(2, 0) += T(2);
+    expected_H(2, 2) += T(2) + T(18);
+
+    CHECK_THAT(H.value().toDense(), WithinAbs(expected_H, T(1e-12)));
+    CHECK_THAT(H.get().value(), WithinAbs(expected_H, T(1e-12)));
+  }
+}
+
 TEMPLATE_TEST_CASE("Hessian - Copy", "[Hessian]", SCALAR_TYPES) {
   using T = TestType;
   using std::cos;

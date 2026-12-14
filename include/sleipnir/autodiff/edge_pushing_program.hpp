@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 
 #include <Eigen/Core>
@@ -20,6 +21,8 @@
 #include "sleipnir/autodiff/expression_eval.hpp"
 #include "sleipnir/autodiff/expression_op.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
+#include "sleipnir/autodiff/hess_structures.hpp"
+#include "sleipnir/autodiff/linear_elimination.hpp"
 #include "sleipnir/autodiff/slot_allocator.hpp"
 #include "sleipnir/autodiff/slot_map.hpp"
 #include "sleipnir/util/assert.hpp"
@@ -34,6 +37,12 @@ namespace slp::detail {
 /// Which Hessian entries each node pushes to only depends on the expression
 /// graph's structure, so the pushes are recorded once on construction, then
 /// replayed with the tape's current values on each call to compute().
+///
+/// Before recording, linear nodes with constant partial derivatives (e.g.,
+/// a + b, a − b, −a, and 2a) are eliminated where that doesn't add edges (see
+/// LinearElimination). Their parents push directly to their children with the
+/// constant partial derivatives folded into the operations's coefficients, so
+/// the eliminated nodes never store Hessian entries.
 ///
 /// @tparam Scalar Scalar type.
 /// @tparam UpLo Which part of the Hessian to compute (Lower or Lower | Upper).
@@ -135,15 +144,18 @@ class EdgePushingProgram {
  private:
   /// A term of a node's weight for a child, w(vₖ) = ∂ϕᵢ/∂vₖ.
   ///
-  /// A child can be several of node vᵢ's arguments (e.g., x * x), so w(vₖ) is
-  /// the sum of ∂ϕᵢ/∂a over the arguments a that are vₖ. Each node's terms
-  /// start with each child's first term in child order, which assign
+  /// Edges from node vᵢ to the same child vₖ are merged, so w(vₖ) is the sum
+  /// of coeff ∂ϕᵢ/∂a over the arguments a the edges go through. Each node's
+  /// terms start with each child's first term in child order, which assign
   /// the weights, followed by the rest, which add to them. Most children have
   /// one term, so most weights are assigned once instead of zeroed and
   /// accumulated.
   struct WeightTerm {
     /// Index in the tape's partial derivatives of ∂ϕᵢ/∂a.
     uint32_t partial;
+
+    /// Index in m_coeffs of the edge's scale.
+    uint32_t coeff;
 
     /// The child's index among the node's children.
     uint32_t child;
@@ -177,14 +189,14 @@ class EdgePushingProgram {
     uint32_t dest;
 
     /// Index in the tape's second partial derivatives of the second partial
-    /// derivative with respect to the arguments vⱼ and vₖ, or
-    /// CONSTANT_SECOND_PARTIAL if it's constant.
+    /// derivative with respect to the arguments the edges to vⱼ and vₖ go
+    /// through, or CONSTANT_SECOND_PARTIAL if it's constant.
     uint32_t second_partial;
 
-    /// Index in m_coeffs of the contribution's multiplicity (1 or 2). The
-    /// multiplicity is 2 if the arguments differ but j = k (e.g., x * x),
-    /// since the (j, k) and (k, j) terms land on the same entry. A constant
-    /// second partial derivative is folded into it.
+    /// Index in m_coeffs of the contribution's multiplicity (1 or 2) times the
+    /// edges's scales. The multiplicity is 2 if the edges differ but j = k
+    /// (e.g., x * x), since the (j, k) and (k, j) terms land on the same
+    /// entry. A constant second partial derivative is folded into it.
     uint32_t coeff;
   };
 
@@ -376,12 +388,12 @@ class EdgePushingProgram {
       T* w = arrays.weights;
       const WeightTerm* terms = m_weight_terms.data() + ops.weight_term;
       for (uint32_t c = 0; c < num_children; ++c) {
-        w[c] = g[terms[c].partial];
+        w[c] = coeffs[terms[c].coeff] * g[terms[c].partial];
       }
       for (uint32_t term_idx = ops.weight_term + num_children;
            term_idx < next.weight_term; ++term_idx) {
         const auto& term = m_weight_terms[term_idx];
-        w[term.child] += g[term.partial];
+        w[term.child] += coeffs[term.coeff] * g[term.partial];
       }
 
       const uint32_t* dest = m_push_dests.data() + ops.push_dest;
@@ -426,7 +438,8 @@ class EdgePushingProgram {
 
   /// Runs edge pushing structurally and records the operations it performs.
   ///
-  /// Implements edge pushing as described by figure 4 on p. 14 of [1].
+  /// Implements edge pushing as described by figure 4 on p. 14 of [1], on the
+  /// expression graph left after linear node elimination.
   ///
   /// [1] Wang, M., et al. "Capitalizing on live variables: new algorithms for
   ///     efficient Hessian computation via automatic differentiation", 2016.
@@ -441,11 +454,16 @@ class EdgePushingProgram {
         : m_program{program},
           m_tape{tape},
           m_h(tape.top_list().size()),
-          m_const_adjoints(tape.top_list().size(), Scalar(0)) {}
+          m_const_adjoints(tape.top_list().size(), Scalar(0)),
+          m_child_idxs(tape.top_list().size(), UNMERGED) {}
 
     /// Records the program.
     void record() {
       const auto nodes = m_tape.nodes();
+
+      m_hess_structures = HessStructures<Scalar>{m_tape};
+
+      m_elimination = LinearElimination<Scalar>{m_tape, m_hess_structures};
 
       // The root's adjoint is 1, and each node propagates its own to its
       // children when it's visited below
@@ -483,11 +501,22 @@ class EdgePushingProgram {
     }
 
    private:
+    /// Marks a node that isn't one of the current node's children in
+    /// m_child_idxs.
+    static constexpr uint32_t UNMERGED = UINT32_MAX;
+
     /// The program to record into.
     EdgePushingProgram& m_program;
 
     /// The tape to record the program from.
     const AdjointTape<Scalar>& m_tape;
+
+    /// Which second partial derivatives of each node aren't structurally
+    /// zero.
+    HessStructures<Scalar> m_hess_structures;
+
+    /// The linear nodes whose parents push past them.
+    LinearElimination<Scalar> m_elimination;
 
     /// Maps h(vⱼ, vₖ) with j ≤ k to its slot. Stored at index j.
     ///
@@ -512,12 +541,24 @@ class EdgePushingProgram {
     /// Constant contributions to results, as (slot, value) pairs.
     gch::small_vector<std::pair<uint32_t, Scalar>> m_baked;
 
-    /// The current node's distinct children.
+    /// The current node's edges.
+    gch::small_vector<Edge<Scalar>> m_edges;
+
+    /// The current node's children, with its edges merged by child.
     gch::small_vector<uint32_t> m_children;
 
-    /// Each of the current node's children's weight terms, as indices in the
-    /// tape's partial derivatives.
-    gch::small_vector<gch::small_vector<uint32_t>> m_child_terms;
+    /// Each of the current node's children's weight terms, as (partial,
+    /// coefficient) pairs.
+    gch::small_vector<gch::small_vector<std::pair<uint32_t, Scalar>>>
+        m_child_terms;
+
+    /// Each node's index among the current node's children, indexed by
+    /// topological list index, or UNMERGED if it isn't one.
+    gch::small_vector<uint32_t> m_child_idxs;
+
+    /// The current node's create contributions, keyed by (j, k, arg1, arg2).
+    flat_map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, Scalar>
+        m_creates;
 
     /// Returns whether h(vⱼ, vₖ) is a result.
     bool is_result(uint32_t j, uint32_t k) const {
@@ -613,6 +654,15 @@ class EdgePushingProgram {
       // final
       propagate_constant_adjoint(node);
 
+      // Eliminated nodes have no Hessian entries since their parents push past
+      // them, and no second partial derivatives to create entries with
+      if (m_elimination.eliminated(i)) {
+        slp_assert(m_h[i].empty());
+        return;
+      }
+
+      m_elimination.get_edges(m_tape.children(node), m_edges);
+
       // Pushed entries are always stored at nodes after vᵢ, so m_h[i] isn't
       // modified while it's iterated over
       if (!m_h[i].empty()) {
@@ -623,7 +673,7 @@ class EdgePushingProgram {
 
       // The tape only contains nodes that a(vᵢ) can be nonzero for
       if (node.expr->type() > LINEAR) {
-        record_creates(node);
+        record_creates(node, m_hess_structures[pos]);
       }
 
       // Entries stored at vᵢ are dead once vᵢ has pushed them, unless they're
@@ -669,34 +719,59 @@ class EdgePushingProgram {
       }
     }
 
-    /// Merges a node's arguments by child into m_children and m_child_terms.
+    /// Merges a node's edges by child into m_children and m_child_terms.
     ///
-    /// ∂ϕᵢ/∂vₖ is the weight w(vₖ): the sum of the partial derivatives with
-    /// respect to the arguments that are vₖ.
+    /// ∂ϕᵢ/∂vₖ is the weight w(vₖ): the sum over the edges to vₖ of each
+    /// edge's scale times the partial derivative with respect to the argument
+    /// it goes through. Edges to the same child through the same argument are
+    /// merged by summing their scales. Children whose terms all cancel (e.g.,
+    /// x − x) are dropped, so every pushed entry gets a nonzero contribution.
     ///
     /// @param node The node.
     SLEIPNIR_FORCE_INLINE void merge_children(
         const typename AdjointTape<Scalar>::Node& node) {
-      constexpr auto SKIPPED_CHILD = AdjointTape<Scalar>::SKIPPED_CHILD;
-
+      // Group the edges by child, and each child's edges by argument
       m_children.clear();
       m_child_terms.clear();
-      const auto children = m_tape.children(node);
-      for (size_t arg = 0; arg < children.size(); ++arg) {
-        const uint32_t k = children[arg];
-        if (k == SKIPPED_CHILD) {
-          continue;
-        }
-
-        auto child = std::ranges::find(m_children, k);
-        if (child == m_children.end()) {
-          m_children.push_back(k);
+      for (const auto& edge : m_edges) {
+        auto& child_idx = m_child_idxs[edge.k];
+        if (child_idx == UNMERGED) {
+          child_idx = m_children.size();
+          m_children.push_back(edge.k);
           m_child_terms.emplace_back();
-          child = m_children.end() - 1;
         }
-        m_child_terms[child - m_children.begin()].push_back(node.first_partial +
-                                                            arg);
+        const uint32_t partial = node.first_partial + edge.arg;
+        auto& terms = m_child_terms[child_idx];
+        auto term = std::ranges::find(terms, partial,
+                                      &std::pair<uint32_t, Scalar>::first);
+        if (term != terms.end()) {
+          term->second += edge.scale;
+        } else {
+          terms.emplace_back(partial, edge.scale);
+        }
       }
+      for (auto k : m_children) {
+        m_child_idxs[k] = UNMERGED;
+      }
+
+      // Drop terms whose scales cancel, then children left without terms
+      for (auto& terms : m_child_terms) {
+        terms.erase(std::remove_if(terms.begin(), terms.end(),
+                                   [](const auto& term) {
+                                     return term.second == Scalar(0);
+                                   }),
+                    terms.end());
+      }
+      size_t num_children = 0;
+      for (size_t c = 0; c < m_children.size(); ++c) {
+        if (!m_child_terms[c].empty()) {
+          m_children[num_children] = m_children[c];
+          m_child_terms[num_children] = std::move(m_child_terms[c]);
+          ++num_children;
+        }
+      }
+      m_children.resize(num_children);
+      m_child_terms.resize(num_children);
     }
 
     /// Records the weights's terms for the current node's children.
@@ -708,12 +783,13 @@ class EdgePushingProgram {
     SLEIPNIR_FORCE_INLINE void record_weights(NodeOps& ops) {
       auto& weight_terms = m_program.m_weight_terms;
       for (const auto& terms : m_child_terms) {
-        weight_terms.push_back({terms[0], 0});
+        weight_terms.push_back({terms[0].first, get_coeff(terms[0].second), 0});
       }
       for (size_t c = 0; c < m_children.size(); ++c) {
         for (size_t t = 1; t < m_child_terms[c].size(); ++t) {
-          weight_terms.push_back(
-              {m_child_terms[c][t], static_cast<uint32_t>(c)});
+          weight_terms.push_back({m_child_terms[c][t].first,
+                                  get_coeff(m_child_terms[c][t].second),
+                                  static_cast<uint32_t>(c)});
         }
       }
       ops.num_children = m_children.size();
@@ -739,7 +815,7 @@ class EdgePushingProgram {
     ///         else
     ///           h(vₖ₁, vₖ₂) += ∂ϕᵢ/∂vₖ₁ ∂ϕᵢ/∂vₖ₂ h(vᵢ, vⱼ)
     ///
-    /// The node's arguments are merged by child, so each pair of children is
+    /// The node's edges are merged by child, so each pair of children is
     /// distinct and the diagonal push's multiplicity is always 1.
     ///
     /// @param i The node's index in the topological list.
@@ -783,51 +859,87 @@ class EdgePushingProgram {
     ///     else
     ///       h(vⱼ, vₖ) += ∂²ϕᵢ/∂vⱼ∂vₖ a(vᵢ)
     ///
+    /// Eliminated nodes are linear, so ∂²ϕᵢ/∂vⱼ∂vₖ is the edges's scales times
+    /// the second partial derivative with respect to the arguments they go
+    /// through. Contributions to the same entry through the same second
+    /// partial derivative are merged, and ones that cancel are dropped.
+    ///
     /// If ∂²ϕᵢ/∂vⱼ∂vₖ is constant (e.g., for products), it's folded into the
     /// contribution's coefficient. If a(vᵢ) is constant too (e.g., the
     /// products in a quadratic cost), a contribution to a result is constant,
     /// so it's added to the results's initial values instead of recorded.
     ///
     /// @param node The node.
+    /// @param nonzero Which of the node's second partial derivatives aren't
+    ///     structurally zero (see HessStructures).
     SLEIPNIR_FORCE_INLINE void record_creates(
-        const typename AdjointTape<Scalar>::Node& node) {
-      constexpr auto SKIPPED_CHILD = AdjointTape<Scalar>::SKIPPED_CHILD;
-
+        const typename AdjointTape<Scalar>::Node& node,
+        std::span<const uint8_t> nonzero) {
       // h(vⱼ, vₖ) += ∂²ϕᵢ/∂vⱼ∂vₖ a(vᵢ)
-      const auto nonzero = hess_structure(*node.expr);
-      const auto children = m_tape.children(node);
-      const auto& const_adjoint = m_const_adjoints[node.idx];
-      const auto H = constant_second_partials(*node.expr);
+      //
+      // Edges are in argument order, so each argument's edges are a range of
+      // m_edges. Only pairs of edges through arguments with a second partial
+      // derivative that isn't structurally zero are visited, since a node's
+      // edges can expand to many children (e.g., the terms of a sum).
+      std::array<uint32_t, MAX_ARGS<Scalar>> arg_begin{};
+      std::array<uint32_t, MAX_ARGS<Scalar>> arg_end{};
+      for (uint32_t e = m_edges.size(); e-- > 0;) {
+        arg_begin[m_edges[e].arg] = e;
+      }
+      for (uint32_t e = 0; e < m_edges.size(); ++e) {
+        arg_end[m_edges[e].arg] = e + 1;
+      }
+
+      m_creates.clear();
+      const uint8_t* h = nonzero.data();
       for (uint32_t arg1 = 0; arg1 < node.num_args; ++arg1) {
         for (uint32_t arg2 = 0; arg2 <= arg1; ++arg2) {
-          const uint32_t j = children[arg1];
-          const uint32_t k = children[arg2];
-          if (!nonzero[arg1][arg2] || j == SKIPPED_CHILD ||
-              k == SKIPPED_CHILD) {
+          if (!*h++) {
             continue;
           }
 
-          const Scalar multiplicity(arg1 != arg2 && j == k ? 2 : 1);
-          if (H) {
-            const Scalar folded_coeff = multiplicity * (*H)[arg1][arg2];
-            if (folded_coeff == Scalar(0)) {
-              continue;
+          // Edge pairs within one argument are unordered, so e2 ≤ e1
+          for (uint32_t e1 = arg_begin[arg1]; e1 < arg_end[arg1]; ++e1) {
+            const uint32_t e2_end = arg1 == arg2 ? e1 + 1 : arg_end[arg2];
+            for (uint32_t e2 = arg_begin[arg2]; e2 < e2_end; ++e2) {
+              const auto& edge1 = m_edges[e1];
+              const auto& edge2 = m_edges[e2];
+              m_creates[{std::min(edge1.k, edge2.k), std::max(edge1.k, edge2.k),
+                         arg1, arg2}] +=
+                  Scalar(e1 != e2 && edge1.k == edge2.k ? 2 : 1) * edge1.scale *
+                  edge2.scale;
             }
-
-            if (const_adjoint && is_result(j, k)) {
-              m_baked.emplace_back(get_slot(j, k).first,
-                                   folded_coeff * *const_adjoint);
-            } else {
-              m_program.m_create_ops.push_back({get_dest(j, k),
-                                                CONSTANT_SECOND_PARTIAL,
-                                                get_coeff(folded_coeff)});
-            }
-          } else {
-            m_program.m_create_ops.push_back(
-                {get_dest(j, k),
-                 node.first_second_partial + arg1 * (arg1 + 1) / 2 + arg2,
-                 get_coeff(multiplicity)});
           }
+        }
+      }
+
+      const auto& const_adjoint = m_const_adjoints[node.idx];
+      const auto H = constant_second_partials(*node.expr);
+      for (const auto& [key, coeff] : m_creates) {
+        const auto [j, k, arg1, arg2] = key;
+        if (coeff == Scalar(0)) {
+          continue;
+        }
+
+        if (H) {
+          const Scalar folded_coeff = coeff * (*H)[arg1][arg2];
+          if (folded_coeff == Scalar(0)) {
+            continue;
+          }
+
+          if (const_adjoint && is_result(j, k)) {
+            m_baked.emplace_back(get_slot(j, k).first,
+                                 folded_coeff * *const_adjoint);
+          } else {
+            m_program.m_create_ops.push_back({get_dest(j, k),
+                                              CONSTANT_SECOND_PARTIAL,
+                                              get_coeff(folded_coeff)});
+          }
+        } else {
+          m_program.m_create_ops.push_back(
+              {get_dest(j, k),
+               node.first_second_partial + arg1 * (arg1 + 1) / 2 + arg2,
+               get_coeff(coeff)});
         }
       }
     }
