@@ -143,20 +143,10 @@ struct Expression {
   /// The value of the expression node.
   Scalar val{0};
 
-  /// The adjoint of the expression node, used during autodiff.
-  Scalar adj{0};
-
-  /// The adjoint of the expression node, used during gradient expression tree
-  /// generation.
-  ExpressionPtr<Scalar> adj_expr;
-
   /// Scratch space for various graph algorithms.
   ///
   /// In expression_graph.hpp's topological_sort(), scratch counts incoming
   /// edges for this node, offset by -1 so -1 means no edges.
-  ///
-  /// In Hessian's constructor, scratch represents this expression's column in a
-  /// Jacobian, or -1 otherwise.
   ///
   /// In ExpressionTape's constructor, scratch temporarily holds this
   /// expression's index in the topological list.
@@ -386,12 +376,6 @@ struct Expression {
   /// @return The name of this expression.
   virtual std::string_view name() const = 0;
 
-  /// Accumulates the child adjoints as Scalars.
-  virtual void accumulate_adjoints() const {}
-
-  /// Accumulates the child adjoints as Expressions.
-  virtual void accumulate_adjoints_expr() const {}
-
   /// Returns the operator of this expression.
   ///
   /// An operator is its derived expression type template's index in
@@ -404,21 +388,7 @@ struct Expression {
 /// Base of the derived expression types of non-leaf operators.
 ///
 /// Implements Expression's virtual functions from the derived expression type's
-/// eval(), eval_grad(), and NAME and the operator's properties.
-///
-/// The derived expression type computes its partial derivatives with
-/// `eval_grad<Partial, Value>(g, val, a₀, a₁, ...)`, which writes ∂/∂aₖ to
-/// g[k] given the expression's value followed by the argument values. Value is
-/// Scalar to evaluate them, or ExpressionPtr<Scalar> to build them as
-/// expressions. Partial is the type each partial derivative is written as,
-/// which is Value here. It's static unless the partial derivatives depend on
-/// the expression's state. If the derived expression type doesn't define it,
-/// all partial derivatives are structurally zero.
-///
-/// If the derived expression type's partial derivatives are constant (see
-/// HAS_CONSTANT_PARTIALS), gradient trees evaluate them as Scalars instead of
-/// building them as expressions, and AdjointTape can eliminate the node from
-/// its adjoint operations if they're all 1 or −1.
+/// eval() and NAME and the operator's properties.
 ///
 /// @tparam Derived Derived expression type template.
 /// @tparam Scalar Scalar type.
@@ -448,6 +418,8 @@ struct NonLeafExpression : Expression<Scalar> {
   /// @param func The function to run.
   void visit_args(
       function_ref<void(Expression<Scalar>* arg)> func) const final {
+    // A fold instead of a loop, since GCC doesn't unroll the loop. The loop
+    // made Hessian setup 2% slower.
     [&]<size_t... Is>(std::index_sequence<Is...>) {
       (func(args[Is].get()), ...);
     }(std::make_index_sequence<NumArgs>{});
@@ -477,96 +449,8 @@ struct NonLeafExpression : Expression<Scalar> {
   /// @return The operator of this expression.
   uint8_t op() const final { return op_of<Derived>(); }
 
-  /// Accumulates the child adjoints as Scalars.
-  void accumulate_adjoints() const final {
-    [&]<size_t... Is>(std::index_sequence<Is...>) {
-      // Evaluate gradients
-      std::array<Scalar, NumArgs> g{};
-      grad(g, this->val, args[Is]->val...);
-
-      // Accumulate adjoints
-      ((args[Is]->adj += this->adj * g[Is]), ...);
-    }(std::make_index_sequence<NumArgs>{});
-  }
-
-  /// Accumulates the child adjoints as Expressions.
-  void accumulate_adjoints_expr() const final {
-    // If the partial derivatives are constant, evaluate them as Scalars instead
-    // of building them as expressions
-    bool constant_partials = false;
-    if constexpr (requires {
-                    Self::has_constant_partials(std::array<bool, NumArgs>{});
-                  }) {
-      std::array<bool, NumArgs> is_constant;
-      for (size_t k = 0; k < NumArgs; ++k) {
-        is_constant[k] = args[k]->type() == ExpressionType::CONSTANT;
-      }
-      constant_partials = Self::has_constant_partials(is_constant);
-    }
-
-    [&]<size_t... Is>(std::index_sequence<Is...>) {
-      if (constant_partials) {
-        // Evaluate gradients
-        std::array<Scalar, NumArgs> g{};
-        grad(g, this->val, args[Is]->val...);
-
-        // Accumulate adjoints
-        (
-            [&] {
-              // Fold the adjoint accumulation expression if the gradient is
-              // 1, -1, or 0
-              if (g[Is] == Scalar(1)) {
-                args[Is]->adj_expr += this->adj_expr;
-              } else if (g[Is] == Scalar(-1)) {
-                args[Is]->adj_expr += -this->adj_expr;
-              } else if (g[Is] != Scalar(0)) {
-                args[Is]->adj_expr += this->adj_expr * constant_ptr(g[Is]);
-              }
-            }(),
-            ...);
-      } else {
-        // Evaluate gradients
-        std::array<ExpressionPtr<Scalar>, NumArgs> g;
-        grad(g, ExpressionPtr<Scalar>{const_cast<NonLeafExpression*>(this)},
-             args[Is]...);
-
-        // Accumulate adjoints
-        (
-            [&] {
-              // A null partial derivative is structurally zero
-              if (g[Is] != nullptr) {
-                args[Is]->adj_expr += this->adj_expr * g[Is];
-              }
-            }(),
-            ...);
-      }
-    }(std::make_index_sequence<NumArgs>{});
-  }
-
  private:
   using Self = Derived<Scalar, Type>;
-
-  /// Computes the partial derivatives with the derived expression type's
-  /// eval_grad(), or leaves them unwritten if it doesn't define one.
-  ///
-  /// This is a function template instead of a generic lambda because MSVC
-  /// treats an invalid expression in a generic lambda's requires-expression as
-  /// a hard error instead of false.
-  ///
-  /// @tparam Value Scalar or ExpressionPtr<Scalar>.
-  /// @tparam Args Argument types.
-  /// @param g The partial derivatives in visit_args() order.
-  /// @param val The expression's value.
-  /// @param x The argument values in visit_args() order.
-  template <typename Value, typename... Args>
-  void grad(std::array<Value, NumArgs>& g, const Value& val,
-            const Args&... x) const {
-    if constexpr (requires(const Self& expr) {
-                    expr.eval_grad(g, val, x...);
-                  }) {
-      static_cast<const Self&>(*this).eval_grad(g, val, x...);
-    }
-  }
 };
 
 /// Creates an intrusive shared pointer to a derived expression type, or to a
@@ -815,9 +699,6 @@ void deallocate_expression(Expression<Scalar>* expr) {
     auto elem = stack.back();
     stack.pop_back();
 
-    if (elem->adj_expr != nullptr) {
-      release(elem->adj_expr.get());
-    }
     elem->visit_args(release);
 
     // Not calling the destructor here is safe because it only decrements

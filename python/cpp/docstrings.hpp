@@ -479,8 +479,9 @@ constexpr char mkd_doc_slp_Hessian[] =
 R"doc(This class calculates the Hessian of an expression with respect to a
 vector of variables.
 
-The gradient tree is cached so subsequent Hessian calculations are
-faster, and the Hessian is only recomputed if the expression is
+The Hessian is computed with edge pushing. The pushes are recorded
+once on construction, then replayed with new values on each call to
+value() (see detail::EdgePushingProgram) if the expression is
 nonlinear or its quadratic coefficients depend on parameters.
 
 Template Args:
@@ -522,19 +523,15 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_Hessian_m_H[] = R"doc()doc";
+constexpr char mkd_doc_slp_Hessian_m_expression[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Hessian_m_cached_triplets[] = R"doc()doc";
+constexpr char mkd_doc_slp_Hessian_m_is_constant[] =
+R"doc(Whether the Hessian is the same at every value of wrt and the
+parameters)doc";
 
-constexpr char mkd_doc_slp_Hessian_m_expressions[] = R"doc()doc";
+constexpr char mkd_doc_slp_Hessian_m_program[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Hessian_m_nonlinear_rows[] = R"doc()doc";
-
-constexpr char mkd_doc_slp_Hessian_m_output_lists[] = R"doc(List of output rows as column-node pairs)doc";
-
-constexpr char mkd_doc_slp_Hessian_m_top_lists[] =
-R"doc(List of topologically sorted graphs from parent to child, one for each
-row)doc";
+constexpr char mkd_doc_slp_Hessian_m_tape[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_Hessian_m_wrt[] = R"doc()doc";
 
@@ -3872,31 +3869,6 @@ Returns:
     The numerator and denominator.
 
 )doc";
-
-constexpr char mkd_doc_slp_detail_gradient_tree[] =
-R"doc(Returns the variable's gradient tree.
-
-This function lazily allocates variables, so elements of the returned
-RealMatrix will be empty if the corresponding element of wrt had no
-adjoint. Ensure Real::expr isn't nullptr before calling member
-functions.
-
-Args:
-    top_list: Topologically sorted graph from parent to child.
-    wrt: Variables with respect to which to compute the gradient.
-
-Template Args:
-    Scalar: Scalar type.
-
-Returns:
-    The variable's gradient tree.
-
-Precondition:
-    wrt is a column vector.
-
-)doc";
-
-constexpr char mkd_doc_slp_detail_gradient_tree_2[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_detail_solve[] =
 R"doc(Solves the matrix equation AX = B for X.

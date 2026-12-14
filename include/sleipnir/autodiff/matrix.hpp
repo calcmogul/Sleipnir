@@ -20,7 +20,6 @@
 #include <gch/small_vector.hpp>
 
 #include "sleipnir/autodiff/complex.hpp"
-#include "sleipnir/autodiff/expression_graph.hpp"
 #include "sleipnir/autodiff/matrix_fwd.hpp"
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/autodiff/sleipnir_base.hpp"
@@ -2455,65 +2454,6 @@ Matrix<Complex<Scalar>, Dynamic, detail::cols_v<RHS>> solve(
     const ComplexMatrix<Scalar>& A, const RHS& B) {
   return detail::solve(A, B);
 }
-
-namespace detail {
-
-/// Returns the variable's gradient tree.
-///
-/// This function lazily allocates variables, so elements of the returned
-/// RealMatrix will be empty if the corresponding element of wrt had no
-/// adjoint. Ensure Real::expr isn't nullptr before calling member
-/// functions.
-///
-/// @tparam Scalar Scalar type.
-/// @param top_list Topologically sorted graph from parent to child.
-/// @param wrt Variables with respect to which to compute the gradient.
-/// @pre wrt is a column vector.
-/// @return The variable's gradient tree.
-template <typename Scalar>
-RealVector<Scalar> gradient_tree(const ExpressionGraph<Scalar>& top_list,
-                                 const RealVector<Scalar>& wrt) {
-  slp_assert(wrt.cols() == 1);
-
-  // Read docs/algorithms.md#Reverse_accumulation_automatic_differentiation
-  // for background on reverse accumulation automatic differentiation.
-
-  if (top_list.empty()) {
-    return RealVector<Scalar>{detail::empty, wrt.rows(), 1};
-  }
-
-  // Set root node's adjoint to 1 since df/df is 1
-  top_list[0]->adj_expr = constant_ptr(Scalar(1));
-
-  // df/dx = (df/dy)(dy/dx). The adjoint of x is equal to the adjoint of y
-  // multiplied by dy/dx. If there are multiple "paths" from the root node to
-  // variable; the variable's adjoint is the sum of each path's adjoint
-  // contribution.
-  for (auto& node : top_list) {
-    // Leaf nodes have no children to propagate adjoints to, and a null (zero)
-    // adjoint has nothing to contribute
-    if (!node->is_leaf && node->adj_expr != nullptr) {
-      node->accumulate_adjoints_expr();
-    }
-  }
-
-  // Move gradient tree to return value
-  RealVector<Scalar> grad{detail::empty, wrt.rows(), 1};
-  for (int row = 0; row < grad.rows(); ++row) {
-    grad[row] = Real{std::move(wrt[row].expr->adj_expr)};
-  }
-
-  // Unlink adjoints to avoid circular references between them and their
-  // parent expressions. This ensures all expressions are returned to the free
-  // list.
-  for (auto& node : top_list) {
-    node->adj_expr = nullptr;
-  }
-
-  return grad;
-}
-
-}  // namespace detail
 
 // @cond Suppress Doxygen
 extern template class EXPORT_TEMPLATE_DECLARE(SLEIPNIR_DLLEXPORT)
