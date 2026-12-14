@@ -18,7 +18,6 @@
 #include "sleipnir/autodiff/detail/entry.hpp"
 #include "sleipnir/autodiff/detail/expression.hpp"
 #include "sleipnir/autodiff/detail/expression_functions.hpp"
-#include "sleipnir/autodiff/detail/expression_graph.hpp"
 #include "sleipnir/autodiff/detail/expression_tape.hpp"
 #include "sleipnir/autodiff/detail/sleipnir_base.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
@@ -44,11 +43,6 @@ template <typename Scalar>
 struct InequalityConstraints;
 
 namespace detail {
-
-template <typename Scalar>
-Matrix<Real<Scalar>, Dynamic, 1> gradient_tree(
-    const detail::ExpressionGraph<Scalar>& top_list,
-    const Matrix<Real<Scalar>, Dynamic, 1>& wrt);
 
 template <typename Scalar>
 class ValueTape;
@@ -424,10 +418,6 @@ class Real : public detail::SleipnirBase {
   friend Real<Scalar> hypot(const Real<Scalar>& x, const Real<Scalar>& y,
                             const Real<Scalar>& z);
 
-  template <typename Scalar>
-  friend Matrix<Real<Scalar>, Dynamic, 1> detail::gradient_tree(
-      const detail::ExpressionGraph<Scalar>& top_list,
-      const Matrix<Real<Scalar>, Dynamic, 1>& wrt);
   template <typename Scalar, int UpLo>
     requires(UpLo == Eigen::Lower) || (UpLo == (Eigen::Lower | Eigen::Upper))
   friend class Hessian;

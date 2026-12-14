@@ -129,6 +129,21 @@ class AdjointTape {
     return {m_children.data() + node.first_partial, node.num_args};
   }
 
+  /// Returns whether a node can have nonzero second partial derivatives with
+  /// respect to its children.
+  ///
+  /// @param node The node, from nodes().
+  /// @return Whether the node can have nonzero second partial derivatives.
+  bool may_have_second_partials(const Node& node) const {
+    // Linear and lower-order operators are linear in decision variables, but
+    // they can be nonlinear in parameters (e.g., p * x and p * p)
+    return node.expr->type() > ExpressionType::LINEAR ||
+           std::ranges::any_of(children(node), [this](uint32_t k) {
+             return k != SKIPPED_CHILD &&
+                    top_list()[k]->type() == ExpressionType::PARAMETER;
+           });
+  }
+
   /// Returns the column of the node at the given index in the topological
   /// list, or -1 if the node isn't an element of wrt.
   ///

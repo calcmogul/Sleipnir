@@ -2,11 +2,8 @@
 
 #pragma once
 
-#include <ranges>
 #include <span>
-#include <utility>
 
-#include <Eigen/SparseCore>
 #include <gch/small_vector.hpp>
 
 #include "sleipnir/autodiff/detail/expression.hpp"
@@ -103,6 +100,36 @@ ExpressionGraph<Scalar> topological_sort(const ExpressionPtr<Scalar>& root) {
   return topological_sort(std::span<Expression<Scalar>* const>{{root.get()}});
 }
 
+/// Returns true if the partial derivatives of an expression graph's operators
+/// within a range of types depend on parameters.
+///
+/// @tparam Scalar Scalar type.
+/// @param top_list Topological sort of graph from parent to child.
+/// @param min_type The smallest operator type to check.
+/// @param max_type The largest operator type to check.
+/// @return True if the partial derivatives of an operator with a type between
+///     min_type and max_type inclusive depend on parameters.
+template <typename Scalar>
+bool has_parameter_partials(const ExpressionGraph<Scalar>& top_list,
+                            ExpressionType min_type, ExpressionType max_type) {
+  for (const auto& node : top_list) {
+    if (!node->is_leaf && node->type() >= min_type &&
+        node->type() <= max_type && !constant_partials(*node)) {
+      bool has_parameter_arg = false;
+      node->visit_args([&](const auto& arg) {
+        has_parameter_arg |= arg->type() == ExpressionType::PARAMETER;
+      });
+
+      // A parameter's value can change between solves
+      if (has_parameter_arg) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 /// Returns true if the gradient of an expression graph is constant.
 ///
 /// @tparam Scalar Scalar type.
@@ -115,9 +142,12 @@ bool has_constant_gradient(const ExpressionGraph<Scalar>& top_list,
                            bool wrt_has_parameter) {
   using enum ExpressionType;
 
+  // Operators on only constants and parameters (e.g., p₁ * p₂ in x + p₁ * p₂)
+  // only affect derivatives with respect to parameters
+  const auto min_type = wrt_has_parameter ? PARAMETER : LINEAR;
+
   // The gradient of an expression that doesn't depend on wrt is zero
-  if (top_list.empty() ||
-      (top_list[0]->type() < LINEAR && !wrt_has_parameter)) {
+  if (top_list.empty() || top_list[0]->type() < min_type) {
     return true;
   }
 
@@ -126,99 +156,45 @@ bool has_constant_gradient(const ExpressionGraph<Scalar>& top_list,
     return false;
   }
 
-  for (const auto& node : top_list) {
-    // Only operators with varying partial derivatives can change the gradient
-    if (node->is_leaf || constant_partials(*node)) {
-      continue;
-    }
-
-    if (node->type() == PARAMETER && wrt_has_parameter) {
-      // These partial derivatives depend on parameter values, which can change
-      // between solves
-      return false;
-    }
-
-    if (node->type() == LINEAR) {
-      // A linear operator's partial derivatives can't depend on decision
-      // variables, or the operator wouldn't be linear, so they depend only on
-      // its constant and parameter arguments
-      bool has_parameter_arg = false;
-      node->visit_args([&](const auto& arg) {
-        has_parameter_arg |= arg->type() == PARAMETER;
-      });
-
-      if (has_parameter_arg) {
-        // A parameter's value can change between solves
-        return false;
-      }
-    }
-  }
-
-  return true;
+  // The gradient of a linear expression is composed of the partial derivatives
+  // of its linear and lower-order operators. A linear operator's partial
+  // derivatives can't depend on decision variables, or the operator wouldn't be
+  // linear, so they can only vary with parameters.
+  return !has_parameter_partials(top_list, min_type, LINEAR);
 }
 
-/// Updates the values of all nodes in this graph based on the values of
-/// their dependent nodes.
+/// Returns true if the Hessian of an expression graph is constant.
 ///
 /// @tparam Scalar Scalar type.
-/// @param list Topological sort of graph from parent to child.
+/// @param top_list Topological sort of graph from parent to child.
+/// @param wrt_has_parameter Whether the Hessian is with respect to any
+///     parameters.
+/// @return True if the Hessian of the expression graph is constant.
 template <typename Scalar>
-void update_values(const ExpressionGraph<Scalar>& list) {
-  // Traverse graph from child to parent and update values
-  for (auto& node : list | std::views::reverse) {
-    // Leaf nodes don't need updating
-    if (!node->is_leaf) {
-      node->val = node->value();
-    }
-  }
-}
+bool has_constant_hessian(const ExpressionGraph<Scalar>& top_list,
+                          bool wrt_has_parameter) {
+  using enum ExpressionType;
 
-/// Updates the adjoints in the expression graph (computes the gradient) then
-/// appends the adjoints of wrt to the sparse matrix triplets.
-///
-/// @tparam Scalar Scalar type.
-/// @param top_list Topologically sorted graph from parent to child.
-/// @param output_list Output row as column-node pairs.
-/// @param triplets The sparse matrix triplets.
-/// @param row The row of wrt.
-template <typename Scalar>
-void append_triplets(
-    const ExpressionGraph<Scalar>& top_list,
-    const gch::small_vector<std::pair<int, detail::Expression<Scalar>*>>&
-        output_list,
-    gch::small_vector<Eigen::Triplet<Scalar>>& triplets, int row) {
-  // Read docs/algorithms.md#Reverse_accumulation_automatic_differentiation
-  // for background on reverse accumulation automatic differentiation.
-
-  if (top_list.empty()) {
-    return;
+  // The Hessian of a constant expression is zero, as is the Hessian of a
+  // parameter or linear expression with respect to decision variables
+  if (top_list.empty() ||
+      (top_list[0]->type() < QUADRATIC && !wrt_has_parameter)) {
+    return true;
   }
 
-  // Set root node's adjoint to 1 since df/df is 1
-  top_list[0]->adj = Scalar(1);
-
-  // Zero the rest of the adjoints
-  for (auto& node : top_list | std::views::drop(1)) {
-    node->adj = Scalar(0);
+  // The Hessian of a nonlinear expression is never constant
+  if (top_list[0]->type() > QUADRATIC) {
+    return false;
   }
 
-  // df/dx = (df/dy)(dy/dx). The adjoint of x is equal to the adjoint of y
-  // multiplied by dy/dx. If there are multiple "paths" from the root node to
-  // variable; the variable's adjoint is the sum of each path's adjoint
-  // contribution.
-  for (const auto& node : top_list) {
-    // Leaf nodes have no children to propagate adjoints to
-    if (!node->is_leaf) {
-      node->accumulate_adjoints();
-    }
-  }
-
-  // Exploit the row's sparsity pattern by only appending wrt adjoints that
-  // appear in the expression graph
-  for (const auto& [col, node] : output_list) {
-    // Append adjoints of wrt to sparse matrix triplets
-    triplets.emplace_back(row, col, node->adj);
-  }
+  // The Hessian of a quadratic expression is composed of the partial
+  // derivatives of its quadratic and lower-order operators (a quadratic
+  // operator's partial derivatives that vary with decision variables are only
+  // multiplied by its constant second partial derivatives), so only parameters
+  // can change it. Operators on only constants and parameters only affect
+  // derivatives with respect to parameters.
+  return !has_parameter_partials(
+      top_list, wrt_has_parameter ? PARAMETER : LINEAR, QUADRATIC);
 }
 
 }  // namespace slp::detail

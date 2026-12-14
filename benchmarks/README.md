@@ -98,7 +98,7 @@ Autodiff benchmarks are named `<CasADi|Sleipnir>/<Setup|Evaluation>/<num_variabl
 
 During problem setup, equality and inequality constraints are encoded as different types, so the appropriate setup behavior can be selected at compile time via operator overloads.
 
-During value, gradient, and Jacobian evaluation, every operator's math is inlined into one loop over the expression nodes. For each node, a binary search of conditional branches selects which operator to run. CPUs predict the branches well because expressions tend to repeat the same operator sequences.
+During autodiff evaluation, every operator's math is inlined into one loop over the expression nodes. For each node, a binary search of conditional branches selects which operator to run. CPUs predict the branches well because expressions tend to repeat the same operator sequences.
 
 ### Reuse autodiff computation results that are still valid (aka caching)
 
@@ -108,11 +108,15 @@ For quadratic problems, we compute the Lagrangian Hessian and constraint Jacobia
 
 ### Record computations once, then replay them
 
-The computational graph's structure doesn't change between solver iterations. During initialization, we traverse the graph once and record the operations needed to compute values, gradients, and Jacobians in flat arrays. Each solver iteration replays them with linear memory access.
+The computational graph's structure doesn't change between solver iterations. During initialization, we traverse the graph once and record the operations needed to compute values and derivatives in flat arrays. Each solver iteration replays them with linear memory access.
 
 ### Exploit sparsity
 
-Optimal control problems have little coupling between variables, so their Jacobians are mostly zeros. We only compute the entries that can be nonzero, and the solver uses sparse linear algebra.
+Optimal control problems have little coupling between variables, so their Jacobians and Hessian are mostly zeros. We only compute the entries that can be nonzero, and the solver uses sparse linear algebra.
+
+### Compute the Hessian in one sweep
+
+We use the edge pushing algorithm from Wang et al., "Capitalizing on live variables: new algorithms for efficient Hessian computation via automatic differentiation" (2016). It computes the whole Hessian in one reverse sweep over the computational graph.
 
 ### Use a performant linear algebra library with fast sparse solvers
 
@@ -120,4 +124,4 @@ Optimal control problems have little coupling between variables, so their Jacobi
 
 ### Use a pool allocator for autodiff expression nodes
 
-This promotes fast allocation/deallocation and good memory locality.
+This promotes fast allocation/deallocation and good memory locality during problem setup.
