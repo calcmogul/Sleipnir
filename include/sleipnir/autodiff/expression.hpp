@@ -154,11 +154,14 @@ struct Expression {
   /// In expression_graph.hpp's topological_sort(), scratch counts incoming
   /// edges for this node, offset by -1 so -1 means no edges.
   ///
-  /// In Hessian and Jacobian constructors, scratch represents this expression's
-  /// column in a Jacobian, or -1 otherwise.
+  /// In Hessian's constructor, scratch represents this expression's column in a
+  /// Jacobian, or -1 otherwise.
   ///
   /// In ExpressionTape's constructor, scratch temporarily holds this
   /// expression's index in the topological list.
+  ///
+  /// In AdjointTape's constructor, scratch temporarily holds this expression's
+  /// column if it's a variable the adjoints are with respect to.
   ///
   /// All users restore it to -1 afterward, a shared default that avoids extra
   /// assignments.

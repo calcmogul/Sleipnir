@@ -15,15 +15,21 @@
 #include "sleipnir/autodiff/expression_eval.hpp"
 #include "sleipnir/autodiff/expression_graph.hpp"
 #include "sleipnir/autodiff/expression_op.hpp"
+#include "sleipnir/util/assert.hpp"
 
 namespace slp::detail {
 
 /// The union of several roots's expression graphs stored as flat arrays: each
 /// non-leaf node's operator and argument indices, and each node's value.
 ///
-/// update_values() evaluates each node's value from the leaves's values without
-/// traversing the expression graph or making virtual calls. Nodes shared
-/// between roots are evaluated once.
+/// update_values() evaluates each node's value and partial derivatives from
+/// the leaves's values without traversing the expression graph or making
+/// virtual calls. Nodes shared between roots are evaluated once.
+///
+/// Nodes are identified by their index in top_list(). Each non-leaf node's
+/// arguments are stored contiguously, and its partial derivative with respect
+/// to an argument is stored at the same index as that argument, so
+/// first_partial() locates both.
 ///
 /// @tparam Scalar Scalar type.
 template <typename Scalar>
@@ -41,8 +47,14 @@ class ExpressionTape {
   ///
   /// @param roots The roots whose expression graphs to record. Null and
   ///     constant roots are skipped.
-  explicit ExpressionTape(std::span<Expression<Scalar>* const> roots)
-      : m_roots{roots.begin(), roots.end()} {
+  /// @param max_order The highest order of partial derivatives
+  ///     update_values() will be called with. Storage for higher orders isn't
+  ///     allocated.
+  /// @pre 0 ≤ max_order ≤ 1.
+  ExpressionTape(std::span<Expression<Scalar>* const> roots, int max_order)
+      : m_max_order{max_order}, m_roots{roots.begin(), roots.end()} {
+    slp_assert(max_order >= 0 && max_order <= 1);
+
     m_top_list = topological_sort(roots);
 
     // Sort dependent variables before independent ones while maintaining
@@ -67,32 +79,66 @@ class ExpressionTape {
                                    : NOT_IN_TAPE);
     }
 
-    // Record each non-leaf node's operator and arguments.
+    // Record each non-leaf node's operator and arguments, and where its
+    // partial derivatives are stored.
     //
     // The arguments are visited through visit_op() instead of a virtual call.
     // The branch predictor learns its conditional branches from the recent
     // operator sequence, and that history also lets it predict the virtual
     // op() calls. Without it, they mispredict about three times per node.
     m_ops.reserve(m_num_non_leaves);
-    m_first_args.reserve(m_num_non_leaves);
+    m_first_partials.reserve(m_num_non_leaves + 1);
     m_args.reserve(2 * m_num_non_leaves);
     for (size_t i = 0; i < m_num_non_leaves; ++i) {
       auto op = m_top_list[i]->op();
       m_ops.emplace_back(op);
-      m_first_args.emplace_back(static_cast<uint32_t>(m_args.size()));
+      m_first_partials.emplace_back(static_cast<uint32_t>(m_args.size()));
       visit_op<Scalar>(op, [&, i]<typename T>() {
         for (const auto& arg : static_cast<const T&>(*m_top_list[i]).args) {
           m_args.emplace_back(arg->scratch);
         }
       });
     }
+    m_first_partials.emplace_back(static_cast<uint32_t>(m_args.size()));
 
     for (auto& node : m_top_list) {
       node->scratch = -1;
     }
 
     m_values.resize(m_top_list.size());
+    if (max_order >= 1) {
+      m_partials.resize(m_args.size());
+    }
   }
+
+  /// Returns the highest order of partial derivatives update_values() can be
+  /// called with.
+  ///
+  /// @return The highest order of partial derivatives.
+  int max_order() const { return m_max_order; }
+
+  /// Returns the topologically sorted union of the roots's expression graphs,
+  /// with all non-leaf nodes before all leaf nodes.
+  ///
+  /// @return The topologically sorted union of the roots's expression graphs.
+  const ExpressionGraph<Scalar>& top_list() const { return m_top_list; }
+
+  /// Returns the number of non-leaf nodes at the front of top_list().
+  ///
+  /// @return The number of non-leaf nodes.
+  size_t num_non_leaves() const { return m_num_non_leaves; }
+
+  /// Returns the number of roots passed to the constructor.
+  ///
+  /// @return The number of roots.
+  size_t num_roots() const { return m_roots.size(); }
+
+  /// Returns a root's index in top_list().
+  ///
+  /// @param root The root's index in the roots passed to the constructor.
+  /// @return The root's index in top_list(), or NOT_IN_TAPE if the root is
+  ///     null or constant.
+  uint32_t root_idx(size_t root) const { return m_root_idxs[root]; }
 
   /// Returns a root's value from the last update_values() call.
   ///
@@ -108,11 +154,50 @@ class ExpressionTape {
     return expr != nullptr ? expr->val : Scalar(0);
   }
 
-  /// Evaluates each node's value from the leaves's current values.
+  /// Returns a non-leaf node's arguments's indices in top_list(), in
+  /// visit_args() order.
+  ///
+  /// @param idx The node's index in top_list(). Must be a non-leaf.
+  /// @return The node's arguments.
+  std::span<const uint32_t> args(size_t idx) const {
+    return {m_args.data() + m_first_partials[idx],
+            m_first_partials[idx + 1] - m_first_partials[idx]};
+  }
+
+  /// Returns the index of ∂ϕᵢ/∂a₀ in partials(), where a₀ is a non-leaf
+  /// node's first argument. ∂ϕᵢ/∂aₖ is at index first_partial(idx) + k.
+  ///
+  /// @param idx The node's index in top_list(). Must be a non-leaf.
+  /// @return The index of the node's first partial derivative.
+  uint32_t first_partial(size_t idx) const { return m_first_partials[idx]; }
+
+  /// Returns the non-leaf nodes's partial derivatives from the last
+  /// update_values() call with ORDER ≥ 1. Structurally zero partial
+  /// derivatives are zero.
+  ///
+  /// @return The non-leaf nodes's partial derivatives.
+  std::span<const Scalar> partials() const { return m_partials; }
+
+  /// Returns the number of partial derivatives, which is one per argument of
+  /// each non-leaf node.
+  ///
+  /// @return The number of partial derivatives.
+  size_t num_partials() const { return m_args.size(); }
+
+  /// Evaluates each node's value and each non-leaf node's partial derivatives
+  /// up to the given order from the leaves's current values.
   ///
   /// The values are stored in the tape instead of the expression graph's
   /// nodes, which are left unmodified.
+  ///
+  /// @tparam ORDER The highest order of partial derivatives to evaluate: 0 for
+  ///     only values, or 1 for partial derivatives.
+  /// @pre ORDER ≤ max_order().
+  template <int ORDER>
+    requires(ORDER >= 0 && ORDER <= 1)
   void update_values() {
+    slp_assert(ORDER <= m_max_order);
+
     // Read the leaves's values
     for (size_t i = m_num_non_leaves; i < m_top_list.size(); ++i) {
       m_values[i] = m_top_list[i]->val;
@@ -125,19 +210,33 @@ class ExpressionTape {
     // through a store and load of the index.
     for (size_t i = m_num_non_leaves; i-- > 0;) {
       visit_op<Scalar>(m_ops[i], [&, i]<typename T>() {
-        const uint32_t first_arg = m_first_args[i];
+        const auto& expr = *m_top_list[i];
+        const uint32_t first_partial = m_first_partials[i];
 
         std::array<Scalar, T::NUM_ARGS> x;
         for (size_t k = 0; k < T::NUM_ARGS; ++k) {
-          x[k] = m_values[m_args[first_arg + k]];
+          x[k] = m_values[m_args[first_partial + k]];
         }
 
-        m_values[i] = op_value<T>(*m_top_list[i], x);
+        Scalar val = op_value<T>(expr, x);
+        m_values[i] = val;
+
+        if constexpr (ORDER >= 1) {
+          std::array<Scalar, T::NUM_ARGS> g{};
+          op_grad<T>(expr, x, val, g);
+          for (size_t k = 0; k < T::NUM_ARGS; ++k) {
+            m_partials[first_partial + k] = g[k];
+          }
+        }
       });
     }
   }
 
  private:
+  /// The highest order of partial derivatives update_values() can be called
+  /// with.
+  int m_max_order = 0;
+
   /// The topologically sorted union of the roots's expression graphs, with all
   /// non-leaf nodes before all leaf nodes.
   ExpressionGraph<Scalar> m_top_list;
@@ -158,12 +257,17 @@ class ExpressionTape {
   /// topological order of the nodes and visit_args() order of the arguments.
   gch::small_vector<uint32_t> m_args;
 
-  /// Each non-leaf node's first argument's index in m_args, indexed by
-  /// topological list index.
-  gch::small_vector<uint32_t> m_first_args;
+  /// Each non-leaf node's first argument's index in m_args, which is also its
+  /// first partial derivative's index in m_partials. Indexed by topological
+  /// list index and followed by m_args's size.
+  gch::small_vector<uint32_t> m_first_partials;
 
   /// Each node's value, indexed by topological list index.
   gch::small_vector<Scalar> m_values;
+
+  /// Each non-leaf node's partial derivatives with respect to its arguments,
+  /// laid out like m_args. Empty if m_max_order is 0.
+  gch::small_vector<Scalar> m_partials;
 };
 
 }  // namespace slp::detail

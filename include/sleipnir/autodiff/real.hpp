@@ -153,9 +153,9 @@ class Real : public SleipnirBase {
 
       detail::Expression<Scalar>* root = expr.get();
       m_tape = std::make_shared<detail::ExpressionTape<Scalar>>(
-          std::span<detail::Expression<Scalar>* const>{&root, 1});
+          std::span<detail::Expression<Scalar>* const>{&root, 1}, 0);
     }
-    m_tape->update_values();
+    m_tape->template update_values<0>();
 
     expr->val = m_tape->root_value(0);
     return Scalar(expr->val);

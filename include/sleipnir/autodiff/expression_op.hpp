@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <tuple>
 #include <type_traits>
@@ -29,6 +30,13 @@ struct ExpressionTemplates {
   /// @tparam Scalar Scalar type.
   template <typename Scalar>
   using Types = std::tuple<Ts<Scalar, ExpressionType::NONLINEAR>...>;
+
+  /// The largest number of arguments of a derived expression type.
+  ///
+  /// @tparam Scalar Scalar type.
+  template <typename Scalar>
+  static constexpr size_t MAX_ARGS =
+      std::max({Ts<Scalar, ExpressionType::NONLINEAR>::NUM_ARGS...});
 
   /// Returns T's index in the list, or SIZE if it isn't in the list.
   ///
@@ -71,6 +79,12 @@ consteval uint8_t op_of() {
                 "T must be in NonLeafExpressionTemplates");
   return static_cast<uint8_t>(index);
 }
+
+/// The largest number of arguments of a non-leaf operator.
+///
+/// @tparam Scalar Scalar type.
+template <typename Scalar>
+inline constexpr size_t MAX_ARGS = NonLeafExpressionTemplates::MAX_ARGS<Scalar>;
 
 /// Calls f.template operator()<T>() with the derived expression type T of a
 /// non-leaf operator in [Begin, End).

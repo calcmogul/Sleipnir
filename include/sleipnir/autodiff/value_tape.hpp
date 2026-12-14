@@ -35,7 +35,7 @@ class ValueTape {
     for (const auto& variable : variables) {
       roots.emplace_back(variable.expr.get());
     }
-    m_tape = ExpressionTape<Scalar>{roots};
+    m_tape = ExpressionTape<Scalar>{roots, 0};
     m_values.resize(roots.size());
   }
 
@@ -44,7 +44,7 @@ class ValueTape {
   ///
   /// @return The variables's values.
   const Eigen::Vector<Scalar, Eigen::Dynamic>& value() {
-    m_tape.update_values();
+    m_tape.template update_values<0>();
 
     for (int i = 0; i < m_values.rows(); ++i) {
       m_values[i] = m_tape.root_value(i);
