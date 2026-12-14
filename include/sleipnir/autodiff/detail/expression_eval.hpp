@@ -10,12 +10,27 @@
 
 #include "sleipnir/autodiff/detail/expression.hpp"
 #include "sleipnir/autodiff/detail/expression_op.hpp"
+#include "sleipnir/autodiff/expression_type.hpp"
 
 // Evaluates a non-leaf expression's value and partial derivatives through its
 // derived expression type's eval() and eval_grad(), as numbers, as
 // expressions, or as which ones aren't structurally zero.
 
 namespace slp::detail {
+
+/// Whether derived expression type T's partial derivatives can be the same at
+/// every argument value (e.g., for a + b, or for ab if b is constant).
+///
+/// T declares when they are with a `static constexpr bool
+/// has_constant_partials(const std::array<bool, NUM_ARGS>& is_constant)` member
+/// function, which takes whether each argument is constant. Partial derivatives
+/// with respect to constant arguments don't need to be constant, since they're
+/// never propagated.
+///
+/// @tparam T Derived expression type.
+template <typename T>
+inline constexpr bool HAS_CONSTANT_PARTIALS =
+    requires { T::has_constant_partials(std::array<bool, T::NUM_ARGS>{}); };
 
 /// Returns a derived expression type's value at the given argument values.
 ///
@@ -112,6 +127,100 @@ std::array<bool, MAX_ARGS<Scalar>> grad_structure(
   return nonzero;
 }
 
+/// The signs of derived expression type T's partial derivatives, or
+/// std::nullopt if they aren't all 1 or −1 at every argument value.
+///
+/// @tparam T Derived expression type.
+template <typename T>
+inline constexpr auto UNIT_PARTIAL_SIGNS =
+    []() -> std::optional<std::array<int, MAX_ARGS<typename T::Scalar>>> {
+  using Scalar = typename T::Scalar;
+
+  if constexpr (HAS_CONSTANT_PARTIALS<T>) {
+    if constexpr (T::has_constant_partials(std::array<bool, T::NUM_ARGS>{})) {
+      std::array<Scalar, T::NUM_ARGS> g{};
+      [&]<size_t... Is>(std::index_sequence<Is...>) {
+        T::eval_grad(g, Scalar(0), (static_cast<void>(Is), Scalar(0))...);
+      }(std::make_index_sequence<T::NUM_ARGS>{});
+
+      std::array<int, MAX_ARGS<Scalar>> signs{};
+      for (size_t k = 0; k < T::NUM_ARGS; ++k) {
+        if (g[k] == Scalar(1)) {
+          signs[k] = 1;
+        } else if (g[k] == Scalar(-1)) {
+          signs[k] = -1;
+        } else {
+          return std::nullopt;
+        }
+      }
+      return signs;
+    }
+  }
+  return std::nullopt;
+}();
+
+/// Returns the signs of an expression's partial derivatives with respect to
+/// its arguments if they're all 1 or −1 at every argument value (e.g., for
+/// a + b, a − b, and −a), or nullptr if they aren't.
+///
+/// These are operators whose partial derivatives are constant even if no
+/// argument is (see HAS_CONSTANT_PARTIALS), so the signs are found from the
+/// operator alone, without reading the arguments.
+///
+/// @tparam Scalar Scalar type.
+/// @param expr The expression. Must not be a leaf.
+/// @return The signs in visit_args() order, or nullptr.
+template <typename Scalar>
+const std::array<int, MAX_ARGS<Scalar>>* unit_partials(
+    const Expression<Scalar>& expr) {
+  return visit_op<Scalar>(
+      expr.op(), []<typename T>() -> const std::array<int, MAX_ARGS<Scalar>>* {
+        if constexpr (UNIT_PARTIAL_SIGNS<T>.has_value()) {
+          return &*UNIT_PARTIAL_SIGNS<T>;
+        } else {
+          return nullptr;
+        }
+      });
+}
+
+/// Returns the partial derivatives of an expression with respect to its
+/// arguments if they're the same at every argument value, or std::nullopt if
+/// they aren't (see HAS_CONSTANT_PARTIALS).
+///
+/// @tparam Scalar Scalar type.
+/// @param expr The expression. Must not be a leaf.
+/// @return The partial derivatives in visit_args() order, or std::nullopt.
+template <typename Scalar>
+std::optional<std::array<Scalar, MAX_ARGS<Scalar>>> constant_partials(
+    const Expression<Scalar>& expr) {
+  return visit_op<Scalar>(
+      expr.op(),
+      [&]<typename T>() -> std::optional<std::array<Scalar, MAX_ARGS<Scalar>>> {
+        if constexpr (HAS_CONSTANT_PARTIALS<T>) {
+          const auto& args = static_cast<const T&>(expr).args;
+          std::array<Scalar, T::NUM_ARGS> x;
+          std::array<bool, T::NUM_ARGS> is_constant;
+          for (size_t k = 0; k < T::NUM_ARGS; ++k) {
+            x[k] = args[k]->val;
+            is_constant[k] = args[k]->type() == ExpressionType::CONSTANT;
+          }
+          if (!T::has_constant_partials(is_constant)) {
+            return std::nullopt;
+          }
+
+          // The partial derivatives only depend on the values of constant
+          // arguments, not on the expression's value
+          std::array<Scalar, T::NUM_ARGS> g{};
+          op_grad<T>(expr, x, Scalar(0), g);
+          std::array<Scalar, MAX_ARGS<Scalar>> partials{};
+          std::ranges::copy(g, partials.begin());
+          return partials;
+        } else {
+          return std::nullopt;
+        }
+      });
+}
+
 /// Returns ∂/∂aₖ of an expression as an Expression for each argument aₖ.
 ///
 /// The partial derivatives aren't scaled by the adjoint.
@@ -129,60 +238,6 @@ void grad_expr(Expression<Scalar>* expr,
                ExpressionPtr<Scalar>{expr}, op_g);
     std::ranges::move(op_g, g.begin());
   });
-}
-
-/// The signs of derived expression type T's partial derivatives, or
-/// std::nullopt if they aren't all 1 or −1 at every argument value.
-///
-/// @tparam T Derived expression type.
-template <typename T>
-inline constexpr auto UNIT_PARTIAL_SIGNS =
-    []() -> std::optional<std::array<int, MAX_ARGS<typename T::Scalar>>> {
-  using Scalar = typename T::Scalar;
-
-  if constexpr (T::CONSTANT_PARTIALS) {
-    std::array<Scalar, T::NUM_ARGS> g{};
-    [&]<size_t... Is>(std::index_sequence<Is...>) {
-      T::eval_grad(g, Scalar(0), (static_cast<void>(Is), Scalar(0))...);
-    }(std::make_index_sequence<T::NUM_ARGS>{});
-
-    std::array<int, MAX_ARGS<Scalar>> signs{};
-    for (size_t k = 0; k < T::NUM_ARGS; ++k) {
-      if (g[k] == Scalar(1)) {
-        signs[k] = 1;
-      } else if (g[k] == Scalar(-1)) {
-        signs[k] = -1;
-      } else {
-        return std::nullopt;
-      }
-    }
-    return signs;
-  }
-  return std::nullopt;
-}();
-
-/// Returns the signs of an expression's partial derivatives with respect to
-/// its arguments if they're all 1 or −1 at every argument value (e.g., for
-/// a + b, a − b, and −a), or nullptr if they aren't.
-///
-/// These are operators whose partial derivatives are constant (see
-/// NonLeafExpression's CONSTANT_PARTIALS), so the signs are found from the
-/// operator alone, without reading the arguments.
-///
-/// @tparam Scalar Scalar type.
-/// @param expr The expression. Must not be a leaf.
-/// @return The signs in visit_args() order, or nullptr.
-template <typename Scalar>
-const std::array<int, MAX_ARGS<Scalar>>* unit_partials(
-    const Expression<Scalar>& expr) {
-  return visit_op<Scalar>(
-      expr.op(), []<typename T>() -> const std::array<int, MAX_ARGS<Scalar>>* {
-        if constexpr (UNIT_PARTIAL_SIGNS<T>.has_value()) {
-          return &*UNIT_PARTIAL_SIGNS<T>;
-        } else {
-          return nullptr;
-        }
-      });
 }
 
 }  // namespace slp::detail

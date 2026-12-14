@@ -10,6 +10,7 @@
 #include <gch/small_vector.hpp>
 
 #include "sleipnir/autodiff/detail/expression.hpp"
+#include "sleipnir/autodiff/detail/expression_eval.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
 
 namespace slp::detail {
@@ -127,7 +128,7 @@ bool has_constant_gradient(const ExpressionGraph<Scalar>& top_list,
 
   for (const auto& node : top_list) {
     // Only operators with varying partial derivatives can change the gradient
-    if (node->has_constant_partials()) {
+    if (node->is_leaf || constant_partials(*node)) {
       continue;
     }
 

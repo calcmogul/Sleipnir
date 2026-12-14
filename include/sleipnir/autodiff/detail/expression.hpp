@@ -87,7 +87,8 @@ struct UnaryMinusExpression;
 /// @tparam Derived Derived expression type template.
 /// @tparam Scalar Scalar type.
 /// @tparam Args Argument types.
-/// @param type The expression's type.
+/// @param type The expression's type. Types other than linear and quadratic
+///     are instantiated as nonlinear.
 /// @param args The arguments.
 template <template <typename, ExpressionType> typename Derived, typename Scalar,
           typename... Args>
@@ -385,13 +386,6 @@ struct Expression {
   /// @return The name of this expression.
   virtual std::string_view name() const = 0;
 
-  /// Returns true if the partial derivatives are the same at every argument
-  /// value.
-  ///
-  /// @return True if the partial derivatives are the same at every argument
-  ///     value.
-  virtual bool has_constant_partials() const { return true; }
-
   /// Accumulates the child adjoints as Scalars.
   virtual void accumulate_adjoints() const {}
 
@@ -421,10 +415,10 @@ struct Expression {
 /// the expression's state. If the derived expression type doesn't define it,
 /// all partial derivatives are structurally zero.
 ///
-/// If the derived expression type sets CONSTANT_PARTIALS to true, gradient
-/// trees evaluate the partial derivatives as Scalars instead of building them
-/// as expressions, and AdjointTape can eliminate the node from its adjoint
-/// operations if they're all 1 or −1.
+/// If the derived expression type's partial derivatives are constant (see
+/// HAS_CONSTANT_PARTIALS), gradient trees evaluate them as Scalars instead of
+/// building them as expressions, and AdjointTape can eliminate the node from
+/// its adjoint operations if they're all 1 or −1.
 ///
 /// @tparam Derived Derived expression type template.
 /// @tparam Scalar Scalar type.
@@ -435,9 +429,6 @@ template <template <typename, ExpressionType> typename Derived, typename Scalar,
 struct NonLeafExpression : Expression<Scalar> {
   /// The number of arguments.
   static constexpr size_t NUM_ARGS = NumArgs;
-
-  /// Whether the partial derivatives are the same at every argument value.
-  static constexpr bool CONSTANT_PARTIALS = false;
 
   /// The arguments in visit_args() order.
   std::array<ExpressionPtr<Scalar>, NumArgs> args;
@@ -481,13 +472,6 @@ struct NonLeafExpression : Expression<Scalar> {
   /// @return The name of this expression.
   std::string_view name() const final { return Self::NAME; }
 
-  /// Returns true if the partial derivatives are the same at every argument
-  /// value.
-  ///
-  /// @return True if the partial derivatives are the same at every argument
-  ///     value.
-  bool has_constant_partials() const final { return Self::CONSTANT_PARTIALS; }
-
   /// Returns the operator of this expression.
   ///
   /// @return The operator of this expression.
@@ -507,10 +491,21 @@ struct NonLeafExpression : Expression<Scalar> {
 
   /// Accumulates the child adjoints as Expressions.
   void accumulate_adjoints_expr() const final {
+    // If the partial derivatives are constant, evaluate them as Scalars instead
+    // of building them as expressions
+    bool constant_partials = false;
+    if constexpr (requires {
+                    Self::has_constant_partials(std::array<bool, NumArgs>{});
+                  }) {
+      std::array<bool, NumArgs> is_constant;
+      for (size_t k = 0; k < NumArgs; ++k) {
+        is_constant[k] = args[k]->type() == ExpressionType::CONSTANT;
+      }
+      constant_partials = Self::has_constant_partials(is_constant);
+    }
+
     [&]<size_t... Is>(std::index_sequence<Is...>) {
-      // If the partial derivatives are constant, evaluate them as Scalars
-      // instead of building them as expressions
-      if constexpr (Self::CONSTANT_PARTIALS) {
+      if (constant_partials) {
         // Evaluate gradients
         std::array<Scalar, NumArgs> g{};
         grad(g, this->val, args[Is]->val...);
@@ -620,7 +615,11 @@ struct BinaryMinusExpression final
   static constexpr std::string_view NAME = "binary minus";
 
   /// Whether the partial derivatives are the same at every argument value.
-  static constexpr bool CONSTANT_PARTIALS = true;
+  ///
+  /// @return Whether the partial derivatives are constant.
+  static constexpr bool has_constant_partials(const std::array<bool, 2>&) {
+    return true;
+  }
 
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs - rhs; }
 
@@ -647,7 +646,11 @@ struct BinaryPlusExpression final
   static constexpr std::string_view NAME = "binary plus";
 
   /// Whether the partial derivatives are the same at every argument value.
-  static constexpr bool CONSTANT_PARTIALS = true;
+  ///
+  /// @return Whether the partial derivatives are constant.
+  static constexpr bool has_constant_partials(const std::array<bool, 2>&) {
+    return true;
+  }
 
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs + rhs; }
 
@@ -672,6 +675,16 @@ struct DivExpression final : NonLeafExpression<DivExpression, Scalar, Type, 2> {
   /// The expression's name.
   static constexpr std::string_view NAME = "division";
 
+  /// Whether the partial derivatives are the same at every argument value.
+  ///
+  /// @param is_constant Whether each argument is constant.
+  /// @return Whether the partial derivatives are constant.
+  static constexpr bool has_constant_partials(
+      const std::array<bool, 2>& is_constant) {
+    // ∂(lhs/rhs)/∂lhs = 1/rhs is constant if rhs is
+    return is_constant[1];
+  }
+
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs / rhs; }
 
   template <typename Partial, typename Value>
@@ -694,6 +707,16 @@ struct MultExpression final
 
   /// The expression's name.
   static constexpr std::string_view NAME = "multiplication";
+
+  /// Whether the partial derivatives are the same at every argument value.
+  ///
+  /// @param is_constant Whether each argument is constant.
+  /// @return Whether the partial derivatives are constant.
+  static constexpr bool has_constant_partials(
+      const std::array<bool, 2>& is_constant) {
+    // ∂(lhs⋅rhs)/∂lhs = rhs is constant if rhs is, and vice versa
+    return is_constant[0] || is_constant[1];
+  }
 
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs * rhs; }
 
@@ -719,7 +742,11 @@ struct UnaryMinusExpression final
   static constexpr std::string_view NAME = "unary minus";
 
   /// Whether the partial derivatives are the same at every argument value.
-  static constexpr bool CONSTANT_PARTIALS = true;
+  ///
+  /// @return Whether the partial derivatives are constant.
+  static constexpr bool has_constant_partials(const std::array<bool, 1>&) {
+    return true;
+  }
 
   static Scalar eval(Scalar lhs) { return -lhs; }
 
