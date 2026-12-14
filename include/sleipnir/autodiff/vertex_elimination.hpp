@@ -94,8 +94,8 @@ struct UnitEliminationPolicy {
   /// Returns the signs of a node's partial derivatives if they're 1 or −1 at
   /// every argument value.
   ///
-  /// These are operators whose partial derivatives are constant (see
-  /// NonLeafExpression's CONSTANT_PARTIALS), so they're found from the
+  /// These are operators whose partial derivatives are constant even if no
+  /// argument is (see HAS_CONSTANT_PARTIALS), so they're found from the
   /// operator alone, without reading the arguments.
   ///
   /// @param expr The node's expression. Must not be a leaf.
@@ -106,21 +106,24 @@ struct UnitEliminationPolicy {
     return visit_op<Scalar>(
         expr.op(),
         [&]<typename T>() -> std::optional<std::array<int, MAX_ARGS<Scalar>>> {
-          if constexpr (T::CONSTANT_PARTIALS) {
-            std::array<Scalar, T::NUM_ARGS> g{};
-            op_grad<T>(expr, std::array<Scalar, T::NUM_ARGS>{}, Scalar(0), g);
+          if constexpr (HAS_CONSTANT_PARTIALS<T>) {
+            if constexpr (T::has_constant_partials(
+                              std::array<bool, T::NUM_ARGS>{})) {
+              std::array<Scalar, T::NUM_ARGS> g{};
+              op_grad<T>(expr, std::array<Scalar, T::NUM_ARGS>{}, Scalar(0), g);
 
-            std::array<int, MAX_ARGS<Scalar>> signs{};
-            for (size_t k = 0; k < T::NUM_ARGS; ++k) {
-              if (g[k] == Scalar(1)) {
-                signs[k] = 1;
-              } else if (g[k] == Scalar(-1)) {
-                signs[k] = -1;
-              } else {
-                return std::nullopt;
+              std::array<int, MAX_ARGS<Scalar>> signs{};
+              for (size_t k = 0; k < T::NUM_ARGS; ++k) {
+                if (g[k] == Scalar(1)) {
+                  signs[k] = 1;
+                } else if (g[k] == Scalar(-1)) {
+                  signs[k] = -1;
+                } else {
+                  return std::nullopt;
+                }
               }
+              return signs;
             }
-            return signs;
           }
           return std::nullopt;
         });

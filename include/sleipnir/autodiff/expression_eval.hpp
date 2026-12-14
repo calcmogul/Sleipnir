@@ -10,12 +10,27 @@
 
 #include "sleipnir/autodiff/expression.hpp"
 #include "sleipnir/autodiff/expression_op.hpp"
+#include "sleipnir/autodiff/expression_type.hpp"
 
 // Evaluates a non-leaf expression's value and partial derivatives through its
 // derived expression type's eval() and eval_grad(), as numbers, as
 // expressions, or as which ones aren't structurally zero.
 
 namespace slp::detail {
+
+/// Whether derived expression type T's partial derivatives can be the same at
+/// every argument value (e.g., for a + b, or for ab if b is constant).
+///
+/// T declares when they are with a `static constexpr bool
+/// has_constant_partials(const std::array<bool, NUM_ARGS>& is_constant)` member
+/// function, which takes whether each argument is constant. Partial derivatives
+/// with respect to constant arguments don't need to be constant, since they're
+/// never propagated.
+///
+/// @tparam T Derived expression type.
+template <typename T>
+inline constexpr bool HAS_CONSTANT_PARTIALS =
+    requires { T::has_constant_partials(std::array<bool, T::NUM_ARGS>{}); };
 
 /// Returns a derived expression type's value at the given argument values.
 ///
@@ -110,6 +125,44 @@ std::array<bool, MAX_ARGS<Scalar>> grad_structure(
     }
   });
   return nonzero;
+}
+
+/// Returns the partial derivatives of an expression with respect to its
+/// arguments if they're the same at every argument value, or std::nullopt if
+/// they aren't (see HAS_CONSTANT_PARTIALS).
+///
+/// @tparam Scalar Scalar type.
+/// @param expr The expression. Must not be a leaf.
+/// @return The partial derivatives in visit_args() order, or std::nullopt.
+template <typename Scalar>
+std::optional<std::array<Scalar, MAX_ARGS<Scalar>>> constant_partials(
+    const Expression<Scalar>& expr) {
+  return visit_op<Scalar>(
+      expr.op(),
+      [&]<typename T>() -> std::optional<std::array<Scalar, MAX_ARGS<Scalar>>> {
+        if constexpr (HAS_CONSTANT_PARTIALS<T>) {
+          const auto& args = static_cast<const T&>(expr).args;
+          std::array<Scalar, T::NUM_ARGS> x;
+          std::array<bool, T::NUM_ARGS> is_constant;
+          for (size_t k = 0; k < T::NUM_ARGS; ++k) {
+            x[k] = args[k]->val;
+            is_constant[k] = args[k]->type() == ExpressionType::CONSTANT;
+          }
+          if (!T::has_constant_partials(is_constant)) {
+            return std::nullopt;
+          }
+
+          // The partial derivatives only depend on the values of constant
+          // arguments, not on the expression's value
+          std::array<Scalar, T::NUM_ARGS> g{};
+          op_grad<T>(expr, x, Scalar(0), g);
+          std::array<Scalar, MAX_ARGS<Scalar>> partials{};
+          std::ranges::copy(g, partials.begin());
+          return partials;
+        } else {
+          return std::nullopt;
+        }
+      });
 }
 
 /// Returns ∂/∂aₖ of an expression as an Expression for each argument aₖ.

@@ -10,6 +10,7 @@
 #include <gch/small_vector.hpp>
 
 #include "sleipnir/autodiff/expression.hpp"
+#include "sleipnir/autodiff/expression_eval.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
 
 namespace slp::detail {
@@ -104,7 +105,7 @@ bool has_constant_gradient(const ExpressionGraph<Scalar>& list) {
     // and parameters (e.g., p₁ * p₂ in x + p₁ * p₂) are skipped because their
     // partial derivatives are with respect to parameters, which aren't in the
     // gradient.
-    if (node->type() == LINEAR && !node->has_constant_partials()) {
+    if (!node->is_leaf && node->type() == LINEAR && !constant_partials(*node)) {
       // A linear operator's partial derivatives can't depend on decision
       // variables, or the operator wouldn't be linear, so they depend only on
       // its constant and parameter arguments
