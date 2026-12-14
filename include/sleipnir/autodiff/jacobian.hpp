@@ -2,14 +2,18 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
 #include <Eigen/SparseCore>
 #include <gch/small_vector.hpp>
 
+#include "sleipnir/autodiff/detail/adjoint_tape.hpp"
 #include "sleipnir/autodiff/detail/expression.hpp"
 #include "sleipnir/autodiff/detail/expression_graph.hpp"
+#include "sleipnir/autodiff/detail/slot_map.hpp"
+#include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/autodiff/matrix.hpp"
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/util/concepts.hpp"
@@ -52,50 +56,67 @@ class Jacobian {
   Jacobian(SleipnirRealVectorLike<Scalar> auto expressions,
            SleipnirRealVectorLike<Scalar> auto wrt)
       : m_expressions{std::move(expressions)}, m_wrt{std::move(wrt)} {
-    for (auto& expression : m_expressions) {
-      m_top_lists.emplace_back(detail::topological_sort(expression.expr));
+    gch::small_vector<detail::Expression<Scalar>*> wrt_exprs;
+    for (auto& elem : m_wrt) {
+      wrt_exprs.emplace_back(elem.expr.get());
     }
 
-    // Initialize column each expression's adjoint occupies in the Jacobian
-    for (size_t col = 0; col < m_wrt.size(); ++col) {
-      m_wrt[col].expr->scratch = col;
-    }
+    const bool wrt_has_parameter =
+        std::ranges::any_of(m_wrt, [](const auto& elem) {
+          return elem.type() == ExpressionType::PARAMETER;
+        });
 
-    // Make list of output rows as column-node pairs
-    for (auto& top_list : m_top_lists) {
-      m_output_lists.emplace_back();
-      for (const auto& node : top_list) {
-        if (node->scratch != -1) {
-          m_output_lists.back().emplace_back(node->scratch, node);
-        }
-      }
-    }
-
-    // Reset col to -1
-    for (auto& node : m_wrt) {
-      node.expr->scratch = -1;
-    }
-
+    // Split rows into rows with constant gradients and rows whose gradients
+    // are recomputed in value(). Constant rows are ignored because their
+    // gradients have no nonzero entries.
+    //
+    // Both tapes have a root for every row, so the rows of their entries are
+    // rows of the Jacobian. A row's root is null in tapes that don't compute
+    // its gradient.
+    gch::small_vector<detail::Expression<Scalar>*> linear_roots(
+        m_expressions.rows(), nullptr);
+    gch::small_vector<detail::Expression<Scalar>*> nonlinear_roots(
+        m_expressions.rows(), nullptr);
     for (int row = 0; row < m_expressions.rows(); ++row) {
-      if (m_expressions[row].expr == nullptr) {
+      if (m_expressions[row].expr == nullptr ||
+          m_expressions[row].type() == ExpressionType::CONSTANT) {
         continue;
       }
 
-      if (detail::has_constant_gradient(m_top_lists[row],
-                                        m_output_lists[row])) {
-        // If the row's gradient is constant, compute it once here and cache
-        // its triplets
-        detail::append_triplets(m_top_lists[row], m_output_lists[row],
-                                m_cached_triplets, row);
+      if (m_expressions[row].type() <= ExpressionType::LINEAR &&
+          detail::has_constant_gradient(
+              detail::topological_sort(m_expressions[row].expr),
+              wrt_has_parameter)) {
+        linear_roots[row] = m_expressions[row].expr.get();
       } else {
-        // Otherwise, add it to the list of rows to be recomputed in value()
-        m_nonlinear_rows.emplace_back(row);
+        // Quadratic and nonlinear rows, and lower-order rows with gradients
+        // that depend on parameters
+        nonlinear_roots[row] = m_expressions[row].expr.get();
       }
     }
 
-    if (m_nonlinear_rows.empty()) {
-      m_J.setFromTriplets(m_cached_triplets.begin(), m_cached_triplets.end());
+    m_linear_tape = detail::AdjointTape<Scalar>{linear_roots, wrt_exprs};
+    m_nonlinear_tape = detail::AdjointTape<Scalar>{nonlinear_roots, wrt_exprs};
+
+    // Map the tapes's adjoints of wrt to m_J's nonzeros.
+    //
+    // Both tapes's entries go through one make_slot_map() call because
+    // setFromTriplets() replaces m_J's entire sparsity pattern.
+    gch::small_vector<detail::TapeEntry> entries;
+    for (const auto* tape : {&m_linear_tape, &m_nonlinear_tape}) {
+      entries.append(tape->entries().begin(), tape->entries().end());
     }
+    auto slot_map = detail::make_slot_map(m_J, entries);
+
+    // Split slot map into linear and nonlinear slots
+    size_t num_linear = m_linear_tape.entries().size();
+    m_linear_slot_map.assign(slot_map.begin(), slot_map.begin() + num_linear);
+    m_nonlinear_slot_map.assign(slot_map.begin() + num_linear, slot_map.end());
+
+    // These linear rows have constant gradients, so compute them once here
+    m_linear_tape.update_values();
+    m_linear_tape.replay();
+    detail::copy_slots(m_J, m_linear_slot_map, m_linear_tape.adjoints());
   }
 
   /// Returns the Jacobian as an autodiff expression.
@@ -108,12 +129,17 @@ class Jacobian {
     RealMatrix<Scalar> result{detail::empty, m_expressions.rows(),
                               m_wrt.rows()};
 
+    for (const auto* tape : {&m_linear_tape, &m_nonlinear_tape}) {
+      auto adjoints = tape->symbolic_replay(tape->symbolic_partials());
+      for (const auto& entry : tape->entries()) {
+        result[entry.row, entry.col] = Real{std::move(adjoints[entry.slot])};
+      }
+    }
+
+    // The tapes only have entries for nonzero adjoints
     for (int row = 0; row < m_expressions.rows(); ++row) {
-      auto grad = detail::gradient_tree(m_top_lists[row], m_wrt);
       for (int col = 0; col < m_wrt.rows(); ++col) {
-        if (grad[col].expr != nullptr) {
-          result[row, col] = std::move(grad[col]);
-        } else {
+        if (result[row, col].expr == nullptr) {
           result[row, col] = Real{Scalar(0)};
         }
       }
@@ -126,25 +152,13 @@ class Jacobian {
   ///
   /// @return The Jacobian at wrt's value.
   const Eigen::SparseMatrix<Scalar>& value() {
-    if (m_nonlinear_rows.empty()) {
+    if (m_nonlinear_tape.entries().empty()) {
       return m_J;
     }
 
-    for (auto& top_list : m_top_lists) {
-      detail::update_values(top_list);
-    }
-
-    // Copy the cached triplets so triplets added for the nonlinear rows are
-    // thrown away at the end of the function
-    auto triplets = m_cached_triplets;
-
-    // Compute each nonlinear row of the Jacobian
-    for (int row : m_nonlinear_rows) {
-      detail::append_triplets(m_top_lists[row], m_output_lists[row], triplets,
-                              row);
-    }
-
-    m_J.setFromTriplets(triplets.begin(), triplets.end());
+    m_nonlinear_tape.update_values();
+    m_nonlinear_tape.replay();
+    detail::copy_slots(m_J, m_nonlinear_slot_map, m_nonlinear_tape.adjoints());
 
     return m_J;
   }
@@ -153,22 +167,18 @@ class Jacobian {
   RealVector<Scalar> m_expressions;
   RealVector<Scalar> m_wrt;
 
-  /// List of topologically sorted graphs from parent to child, one for each row
-  gch::small_vector<detail::ExpressionGraph<Scalar>> m_top_lists;
+  /// Tape for linear and parameter rows with constant gradients, which are
+  /// computed once on construction
+  detail::AdjointTape<Scalar> m_linear_tape;
 
-  /// List of output rows as column-node pairs
-  gch::small_vector<
-      gch::small_vector<std::pair<int, detail::Expression<Scalar>*>>>
-      m_output_lists;
+  /// Tape for quadratic or nonlinear rows and lower-order rows with gradients
+  /// that depend on parameters, which are computed in value()
+  detail::AdjointTape<Scalar> m_nonlinear_tape;
+
+  gch::small_vector<detail::SlotMapEntry> m_linear_slot_map;
+  gch::small_vector<detail::SlotMapEntry> m_nonlinear_slot_map;
 
   Eigen::SparseMatrix<Scalar> m_J{m_expressions.rows(), m_wrt.rows()};
-
-  /// Cached triplets for gradients of linear rows
-  gch::small_vector<Eigen::Triplet<Scalar>> m_cached_triplets;
-
-  /// List of row indices for nonlinear rows and linear rows with parameters
-  /// whose gradients will be computed in value()
-  gch::small_vector<int> m_nonlinear_rows;
 };
 
 // @cond Suppress Doxygen

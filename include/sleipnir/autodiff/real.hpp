@@ -156,8 +156,8 @@ class Real : public detail::SleipnirBase {
 
     detail::Expression<Scalar>* root = expr.get();
     detail::ExpressionTape<Scalar> tape{
-        std::span<detail::Expression<Scalar>* const>{&root, 1}};
-    tape.update_values();
+        std::span<detail::Expression<Scalar>* const>{&root, 1}, 0};
+    tape.template update_values<0>();
     return tape.root_value(0);
   }
 

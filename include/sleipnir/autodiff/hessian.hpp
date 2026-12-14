@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -11,6 +12,7 @@
 
 #include "sleipnir/autodiff/detail/expression.hpp"
 #include "sleipnir/autodiff/detail/expression_graph.hpp"
+#include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/autodiff/matrix.hpp"
 #include "sleipnir/autodiff/real.hpp"
 #include "sleipnir/util/concepts.hpp"
@@ -73,13 +75,17 @@ class Hessian {
       node.expr->scratch = -1;
     }
 
+    const bool wrt_has_parameter =
+        std::ranges::any_of(m_wrt, [](const auto& elem) {
+          return elem.type() == ExpressionType::PARAMETER;
+        });
+
     for (int row = 0; row < m_expressions.rows(); ++row) {
       if (m_expressions[row].expr == nullptr) {
         continue;
       }
 
-      if (detail::has_constant_gradient(m_top_lists[row],
-                                        m_output_lists[row])) {
+      if (detail::has_constant_gradient(m_top_lists[row], wrt_has_parameter)) {
         // If the row's gradient is constant, compute it once here and cache
         // its triplets
         detail::append_triplets(m_top_lists[row], m_output_lists[row],

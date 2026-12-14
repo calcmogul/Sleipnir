@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <algorithm>
 #include <ranges>
 #include <span>
 #include <utility>
@@ -107,17 +106,17 @@ ExpressionGraph<Scalar> topological_sort(const ExpressionPtr<Scalar>& root) {
 ///
 /// @tparam Scalar Scalar type.
 /// @param top_list Topological sort of graph from parent to child.
-/// @param output_list The nodes in the graph that the gradient is with respect
-///     to, as column-node pairs.
+/// @param wrt_has_parameter Whether the gradient is with respect to any
+///     parameters.
 /// @return True if the gradient of the expression graph is constant.
 template <typename Scalar>
-bool has_constant_gradient(
-    const ExpressionGraph<Scalar>& top_list,
-    const gch::small_vector<std::pair<int, Expression<Scalar>*>>& output_list) {
+bool has_constant_gradient(const ExpressionGraph<Scalar>& top_list,
+                           bool wrt_has_parameter) {
   using enum ExpressionType;
 
   // The gradient of an expression that doesn't depend on wrt is zero
-  if (output_list.empty()) {
+  if (top_list.empty() ||
+      (top_list[0]->type() < LINEAR && !wrt_has_parameter)) {
     return true;
   }
 
@@ -125,10 +124,6 @@ bool has_constant_gradient(
   if (top_list[0]->type() > LINEAR) {
     return false;
   }
-
-  const bool wrt_has_parameter = std::ranges::any_of(
-      output_list,
-      [](const auto& output) { return output.second->type() == PARAMETER; });
 
   for (const auto& node : top_list) {
     // Only operators with varying partial derivatives can change the gradient
