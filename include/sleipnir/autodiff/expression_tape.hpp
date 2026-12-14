@@ -172,17 +172,40 @@ class ExpressionTape {
   uint32_t first_partial(size_t idx) const { return m_first_partials[idx]; }
 
   /// Returns the non-leaf nodes's partial derivatives from the last
-  /// update_values() call with ORDER ≥ 1. Structurally zero partial
-  /// derivatives are zero.
+  /// update_values() call with ORDER ≥ 1, followed by extra_partials().
+  /// Structurally zero partial derivatives are zero.
   ///
   /// @return The non-leaf nodes's partial derivatives.
   std::span<const Scalar> partials() const { return m_partials; }
 
-  /// Returns the number of partial derivatives, which is one per argument of
-  /// each non-leaf node.
+  /// Returns the number of partial derivatives at the front of partials(),
+  /// which is one per argument of each non-leaf node.
   ///
   /// @return The number of partial derivatives.
   size_t num_partials() const { return m_args.size(); }
+
+  /// Appends extra elements to partials(), replacing the ones from the last
+  /// call.
+  ///
+  /// These are for values a consumer computes from the partial derivatives
+  /// and reads through the same array as them (e.g., their negations).
+  /// update_values() doesn't write them.
+  ///
+  /// @param count The number of extra elements.
+  /// @pre max_order() ≥ 1.
+  void resize_extra_partials(size_t count) {
+    slp_assert(m_max_order >= 1);
+    m_partials.resize(m_args.size() + count);
+  }
+
+  /// Returns the extra elements of partials(), which start at index
+  /// num_partials().
+  ///
+  /// @return The extra elements of partials().
+  std::span<Scalar> extra_partials() {
+    return {m_partials.data() + m_args.size(),
+            m_partials.size() - m_args.size()};
+  }
 
   /// Evaluates each node's value and each non-leaf node's partial derivatives
   /// up to the given order from the leaves's current values.
@@ -266,7 +289,8 @@ class ExpressionTape {
   gch::small_vector<Scalar> m_values;
 
   /// Each non-leaf node's partial derivatives with respect to its arguments,
-  /// laid out like m_args. Empty if m_max_order is 0.
+  /// laid out like m_args, followed by the extra elements (see
+  /// resize_extra_partials()). Empty if m_max_order is 0.
   gch::small_vector<Scalar> m_partials;
 };
 

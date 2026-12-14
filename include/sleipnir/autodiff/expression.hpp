@@ -423,7 +423,8 @@ struct Expression {
 ///
 /// If the derived expression type sets CONSTANT_PARTIALS to true, gradient
 /// trees evaluate the partial derivatives as Scalars instead of building them
-/// as expressions.
+/// as expressions, and AdjointTape can eliminate the node from its adjoint
+/// operations if they're all 1 or −1.
 ///
 /// @tparam Derived Derived expression type template.
 /// @tparam Scalar Scalar type.
