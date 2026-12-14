@@ -694,6 +694,14 @@ struct DivExpression final : NonLeafExpression<DivExpression, Scalar, Type, 2> {
     g[0] = lit<Value>(Scalar(1)) / rhs;
     g[1] = -lhs / (rhs * rhs);
   }
+
+  template <typename Partial, typename Value>
+  static void eval_hess(std::array<std::array<Partial, 2>, 2>& H,
+                        [[maybe_unused]] const Value& val, const Value& lhs,
+                        const Value& rhs) {
+    H[1][0] = lit<Value>(Scalar(-1)) / (rhs * rhs);
+    H[1][1] = lit<Value>(Scalar(2)) * lhs / (rhs * rhs * rhs);
+  }
 };
 
 /// Derived expression type for binary multiplication operator.
@@ -718,6 +726,12 @@ struct MultExpression final
     return is_constant[0] || is_constant[1];
   }
 
+  /// Whether the second partial derivatives are the same at every argument
+  /// value.
+  ///
+  /// ∂²(ab)/∂a∂b = 1 regardless of a and b.
+  static constexpr bool CONSTANT_SECOND_PARTIALS = true;
+
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs * rhs; }
 
   template <typename Partial, typename Value>
@@ -726,6 +740,14 @@ struct MultExpression final
                         const Value& rhs) {
     g[0] = rhs;
     g[1] = lhs;
+  }
+
+  template <typename Partial, typename Value>
+  static void eval_hess(std::array<std::array<Partial, 2>, 2>& H,
+                        [[maybe_unused]] const Value& val,
+                        [[maybe_unused]] const Value& lhs,
+                        [[maybe_unused]] const Value& rhs) {
+    H[1][0] = lit<Value>(Scalar(1));
   }
 };
 
