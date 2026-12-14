@@ -123,7 +123,7 @@ ExpressionPtr<Scalar> constant_ptr(Scalar value);
 /// @param value The constant.
 /// @return The constant as a Value.
 template <typename Value, typename Scalar>
-Value lit(Scalar value) {
+constexpr Value lit(Scalar value) {
   if constexpr (std::same_as<Value, Scalar>) {
     return value;
   } else {
@@ -423,7 +423,8 @@ struct Expression {
 ///
 /// If the derived expression type sets CONSTANT_PARTIALS to true, gradient
 /// trees evaluate the partial derivatives as Scalars instead of building them
-/// as expressions.
+/// as expressions, and AdjointTape can eliminate the node from its adjoint
+/// operations if they're all 1 or −1.
 ///
 /// @tparam Derived Derived expression type template.
 /// @tparam Scalar Scalar type.
@@ -624,10 +625,10 @@ struct BinaryMinusExpression final
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs - rhs; }
 
   template <typename Partial, typename Value>
-  static void eval_grad(std::array<Partial, 2>& g,
-                        [[maybe_unused]] const Value& val,
-                        [[maybe_unused]] const Value& lhs,
-                        [[maybe_unused]] const Value& rhs) {
+  static constexpr void eval_grad(std::array<Partial, 2>& g,
+                                  [[maybe_unused]] const Value& val,
+                                  [[maybe_unused]] const Value& lhs,
+                                  [[maybe_unused]] const Value& rhs) {
     g[0] = lit<Value>(Scalar(1));
     g[1] = lit<Value>(Scalar(-1));
   }
@@ -651,10 +652,10 @@ struct BinaryPlusExpression final
   static Scalar eval(Scalar lhs, Scalar rhs) { return lhs + rhs; }
 
   template <typename Partial, typename Value>
-  static void eval_grad(std::array<Partial, 2>& g,
-                        [[maybe_unused]] const Value& val,
-                        [[maybe_unused]] const Value& lhs,
-                        [[maybe_unused]] const Value& rhs) {
+  static constexpr void eval_grad(std::array<Partial, 2>& g,
+                                  [[maybe_unused]] const Value& val,
+                                  [[maybe_unused]] const Value& lhs,
+                                  [[maybe_unused]] const Value& rhs) {
     g[0] = lit<Value>(Scalar(1));
     g[1] = lit<Value>(Scalar(1));
   }
@@ -723,9 +724,9 @@ struct UnaryMinusExpression final
   static Scalar eval(Scalar lhs) { return -lhs; }
 
   template <typename Partial, typename Value>
-  static void eval_grad(std::array<Partial, 1>& g,
-                        [[maybe_unused]] const Value& val,
-                        [[maybe_unused]] const Value& lhs) {
+  static constexpr void eval_grad(std::array<Partial, 1>& g,
+                                  [[maybe_unused]] const Value& val,
+                                  [[maybe_unused]] const Value& lhs) {
     g[0] = lit<Value>(Scalar(-1));
   }
 };

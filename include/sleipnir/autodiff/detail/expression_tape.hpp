@@ -166,17 +166,37 @@ class ExpressionTape {
   uint32_t first_partial(size_t idx) const { return m_first_partials[idx]; }
 
   /// Returns the non-leaf nodes's partial derivatives from the last
-  /// update_values() call with ORDER ≥ 1. Structurally zero partial
-  /// derivatives are zero.
+  /// update_values() call with ORDER ≥ 1, followed by the negations of
+  /// negated_partials(). Structurally zero partial derivatives are zero.
   ///
   /// @return The non-leaf nodes's partial derivatives.
   std::span<const Scalar> partials() const { return m_partials; }
 
-  /// Returns the number of partial derivatives, which is one per argument of
-  /// each non-leaf node.
+  /// Returns the number of partial derivatives at the front of partials(),
+  /// which is one per argument of each non-leaf node.
   ///
   /// @return The number of partial derivatives.
   size_t num_partials() const { return m_args.size(); }
+
+  /// Appends a partial derivative's negation to partials().
+  ///
+  /// @param partial The partial derivative's index in partials().
+  /// @return The negation's index in partials().
+  /// @pre max_order() ≥ 1.
+  uint32_t add_negated_partial(uint32_t partial) {
+    slp_assert(m_max_order >= 1);
+    m_negated_partials.push_back(partial);
+    m_partials.push_back(Scalar(0));
+    return static_cast<uint32_t>(m_partials.size() - 1);
+  }
+
+  /// Returns the index in partials() of each partial derivative that has a
+  /// negation, in the order of the negations.
+  ///
+  /// @return The negated partial derivatives.
+  std::span<const uint32_t> negated_partials() const {
+    return m_negated_partials;
+  }
 
   /// Evaluates each node's value and each non-leaf node's partial derivatives
   /// up to the given order from the leaves's current values.
@@ -224,6 +244,13 @@ class ExpressionTape {
         }
       });
     }
+
+    if constexpr (ORDER >= 1) {
+      Scalar* negation = m_partials.data() + num_partials();
+      for (auto partial : m_negated_partials) {
+        *negation++ = -m_partials[partial];
+      }
+    }
   }
 
  private:
@@ -260,8 +287,12 @@ class ExpressionTape {
   gch::small_vector<Scalar> m_values;
 
   /// Each non-leaf node's partial derivatives with respect to its arguments,
-  /// laid out like m_args. Empty if m_max_order is 0.
+  /// laid out like m_args, followed by the negations of m_negated_partials.
+  /// Empty if m_max_order is 0.
   gch::small_vector<Scalar> m_partials;
+
+  /// The index in m_partials of each partial derivative that has a negation.
+  gch::small_vector<uint32_t> m_negated_partials;
 };
 
 }  // namespace slp::detail

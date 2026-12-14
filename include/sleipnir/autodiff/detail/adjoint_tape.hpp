@@ -23,6 +23,7 @@
 #include "sleipnir/autodiff/detail/slot_map.hpp"
 #include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/util/assert.hpp"
+#include "sleipnir/util/force_inline.hpp"
 
 namespace slp::detail {
 
@@ -71,8 +72,9 @@ class AdjointTape {
     /// The number of arguments. children() returns this many children.
     uint32_t num_args;
 
-    /// The index of the node's instruction. replay() calls back after this
-    /// instruction for nodes whose index is in its callbacks.
+    /// The index of the node's instruction, or of the last one before it if
+    /// the node was eliminated from the adjoint operations. replay() calls
+    /// back after this instruction for nodes whose index is in its callbacks.
     uint32_t instruction;
   };
 
@@ -99,6 +101,9 @@ class AdjointTape {
   const ExpressionGraph<Scalar>& top_list() const { return m_exprs.top_list(); }
 
   /// Returns the nodes that propagate adjoints, in topological order.
+  ///
+  /// This includes the nodes eliminated from the adjoint operations, which
+  /// have no adjoints.
   ///
   /// @return The nodes that propagate adjoints, in topological order.
   std::span<const Node> nodes() const { return m_nodes; }
@@ -136,14 +141,18 @@ class AdjointTape {
 
   /// Returns the non-leaf nodes's partial derivatives from the last
   /// update_values() call. Node::first_partial says where a node's are.
-  /// Structurally zero partial derivatives are zero.
+  /// Structurally zero partial derivatives are zero. They're followed by the
+  /// negations of the ones that adjoint operations through eliminated nodes
+  /// need.
   ///
   /// @return The non-leaf nodes's partial derivatives.
   std::span<const Scalar> partials() const { return m_exprs.partials(); }
 
   /// Evaluates each non-leaf node's partial derivatives from the leaves's
   /// current values.
-  void update_values() { m_exprs.template update_values<1>(); }
+  void update_values() {
+    m_exprs.template update_values<1>();
+  }
 
   /// Computes the adjoints with the partial derivatives from the last
   /// update_values() call.
@@ -159,7 +168,8 @@ class AdjointTape {
   ///     otherwise.
   template <typename F = NoCallbacks>
     requires IS_CALLBACK<F, Scalar>
-  void replay(std::span<const uint32_t> callbacks = {}, F&& f = {}) {
+  SLEIPNIR_FORCE_INLINE void replay(std::span<const uint32_t> callbacks = {},
+                                    F&& f = {}) {
     assert_callbacks<F>(callbacks);
     propagate<Scalar>(
         [this] {
@@ -190,6 +200,10 @@ class AdjointTape {
           partials[node.first_partial + k] = std::move(g[k]);
         }
       }
+    }
+    auto negation = partials.begin() + m_exprs.num_partials();
+    for (auto partial : m_exprs.negated_partials()) {
+      *negation++ = -partials[partial];
     }
     return partials;
   }
@@ -252,7 +266,8 @@ class AdjointTape {
     uint32_t num_slots;
 
     /// The number of the node's adjoint operations per slot: one per active
-    /// argument with a partial derivative that isn't structurally zero.
+    /// argument with a partial derivative that isn't structurally zero, after
+    /// expanding eliminated arguments into their children.
     uint32_t num_ops;
   };
 
@@ -270,7 +285,8 @@ class AdjointTape {
   /// The nodes that propagate adjoints, in topological order.
   gch::small_vector<Node> m_nodes;
 
-  /// Each node's adjoint operations, in the same order as m_nodes.
+  /// Each non-eliminated node's adjoint operations, in the same order as
+  /// m_nodes.
   gch::small_vector<Instruction> m_instructions;
 
   /// The index in partials() of each adjoint operation's partial derivative,
@@ -329,7 +345,8 @@ class AdjointTape {
   ///     read if f is NoCallbacks.
   /// @param f Called like replay()'s, or NoCallbacks.
   template <typename T, typename GetArrays, typename F>
-  void propagate(GetArrays&& arrays, const uint32_t* callbacks, F&& f) const {
+  SLEIPNIR_FORCE_INLINE void propagate(GetArrays&& arrays,
+                                       const uint32_t* callbacks, F&& f) const {
     // Slots other than result slots are zeroed after their last use, so only
     // the result slots need to be zeroed here
     std::fill_n(arrays().adjoints, m_num_result_slots, T{});
@@ -399,7 +416,7 @@ class AdjointTape {
   ///
   /// 1. find_cols() and find_active() find which nodes depend on wrt.
   /// 2. find_roots() finds which roots reach each node, and so how many
-  ///    adjoints it has.
+  ///    adjoints it has, and chooses which nodes to eliminate.
   /// 3. record_instructions() allocates the adjoint slots and records the
   ///    operations between them.
   class Recorder {
@@ -436,11 +453,29 @@ class AdjointTape {
       SKIPPED,
 
       /// Propagates adjoints with its own instruction.
-      RECORDED
+      RECORDED,
+
+      /// Eliminated from the adjoint operations. Its partial derivatives are
+      /// all 1 or −1, so its parents propagate to its children directly with
+      /// their own partial derivatives or the negations.
+      ELIMINATED
+    };
+
+    /// A node reached by expanding an eliminated child into its children.
+    struct SignedNode {
+      /// The node's index in the topological list.
+      uint32_t idx;
+
+      /// The product of the signs of the eliminated nodes's partial
+      /// derivatives on the way to the node.
+      int sign;
     };
 
     /// Marks a node whose adjoint slots aren't allocated yet in m_slot_begin.
     static constexpr uint32_t UNALLOCATED = UINT32_MAX;
+
+    /// Marks a partial derivative without a negation in m_negations.
+    static constexpr uint32_t NOT_NEGATED = UINT32_MAX;
 
     AdjointTape& m_tape;
     const ExpressionTape<Scalar>& m_exprs;
@@ -469,9 +504,16 @@ class AdjointTape {
 
     SlotAllocator m_slots;
 
+    /// Each partial derivative's negation's index in partials(), or
+    /// NOT_NEGATED. Allocated when the first negation is needed.
+    gch::small_vector<uint32_t> m_negations;
+
     /// The children of the current instruction's operations, if more than one
     /// root reaches its node.
     gch::small_vector<uint32_t> m_op_children;
+
+    /// The nodes left to visit while expanding an eliminated child.
+    gch::small_vector<SignedNode> m_expansion_stack;
 
     /// Finds each node's column in wrt.
     void find_cols() {
@@ -521,6 +563,29 @@ class AdjointTape {
       return idx != ExpressionTape<Scalar>::NOT_IN_TAPE && m_active[idx];
     }
 
+    /// Returns whether a node is a root.
+    ///
+    /// @param i The node's index in the topological list.
+    bool is_root(size_t i) const {
+      return std::ranges::any_of(m_node_roots[i], [&](auto root) {
+        return m_exprs.root_idx(root) == i;
+      });
+    }
+
+    /// Returns whether to eliminate a node from the adjoint operations.
+    ///
+    /// @param i The node's index in the topological list.
+    /// @param num_ops_in The number of operations into the node.
+    SLEIPNIR_FORCE_INLINE bool should_eliminate(size_t i, uint32_t num_ops_in) {
+      const uint32_t num_ops_out = std::ranges::count_if(
+          children(i), [](auto k) { return k != SKIPPED_CHILD; });
+      const bool adds_ops = num_ops_in * num_ops_out > num_ops_in + num_ops_out;
+      const bool is_result = m_tape.m_cols[i] != -1;
+
+      return !adds_ops && !is_result &&
+             unit_partials(*m_exprs.top_list()[i]) != nullptr && !is_root(i);
+    }
+
     /// Finds which roots reach each node, each node's children, and each
     /// node's role.
     void find_roots() {
@@ -536,6 +601,9 @@ class AdjointTape {
           m_node_roots[m_exprs.root_idx(root)].push_back(root);
         }
       }
+
+      // The number of adjoint operations into each node
+      gch::small_vector<uint32_t> num_ops_in(m_num_nodes);
 
       // Push each node's roots down to its children. Parents come first in
       // topological order, so by the time node i is visited, its root list is
@@ -563,13 +631,19 @@ class AdjointTape {
           continue;
         }
 
-        m_states[i] = NodeState::RECORDED;
+        const bool eliminate = should_eliminate(i, num_ops_in[i]);
+        m_states[i] = eliminate ? NodeState::ELIMINATED : NodeState::RECORDED;
+
+        // The operations into an eliminated node go to each of its children
+        // instead
+        const uint32_t num_ops_per_child = eliminate ? num_ops_in[i] : 1;
 
         // Roots that reach this node also reach its children
         for (auto k : children) {
           if (k != SKIPPED_CHILD) {
             m_node_roots[k].insert(m_node_roots[k].end(), roots.begin(),
                                    roots.end());
+            num_ops_in[k] += num_ops_per_child;
           }
         }
       }
@@ -645,22 +719,78 @@ class AdjointTape {
       }
     }
 
+    /// Returns the index in partials() of a partial derivative's negation,
+    /// adding the negation if it isn't there.
+    ///
+    /// @param partial The partial derivative's index in partials().
+    uint32_t get_negation(uint32_t partial) {
+      if (m_negations.empty()) {
+        m_negations.assign(m_exprs.num_partials(), NOT_NEGATED);
+      }
+      auto& negation = m_negations[partial];
+      if (negation == NOT_NEGATED) {
+        negation = m_tape.m_exprs.add_negated_partial(partial);
+      }
+      return negation;
+    }
+
+    /// Finds the nodes that an eliminated child's parent propagates to in its
+    /// place, in argument order.
+    ///
+    /// @param child The child's index in the topological list.
+    /// @param f Called with each node's index in the topological list and the
+    ///     sign of the child's partial derivative with respect to it.
+    template <typename F>
+    SLEIPNIR_FORCE_INLINE void expand_eliminated_child(uint32_t child, F&& f) {
+      m_expansion_stack.push_back({child, 1});
+      while (!m_expansion_stack.empty()) {
+        const auto [i, sign] = m_expansion_stack.back();
+        m_expansion_stack.pop_back();
+
+        if (m_states[i] != NodeState::ELIMINATED) {
+          f(i, sign);
+          continue;
+        }
+
+        // The stack is last in, first out, so push the arguments in reverse
+        const auto& signs = *unit_partials(*m_exprs.top_list()[i]);
+        const auto node_children = children(i);
+        for (size_t arg = node_children.size(); arg-- > 0;) {
+          if (node_children[arg] != SKIPPED_CHILD) {
+            m_expansion_stack.push_back(
+                {node_children[arg], sign * signs[arg]});
+          }
+        }
+      }
+    }
+
     /// Records the tape's nodes and each recorded node's instruction.
     void record_instructions() {
       const auto& top_list = m_exprs.top_list();
 
       for (size_t i = 0; i < m_num_nodes; ++i) {
-        if (m_states[i] == NodeState::SKIPPED) {
+        const auto state = m_states[i];
+
+        if (state == NodeState::SKIPPED) {
           continue;
         }
 
         const auto node_children = children(i);
         const auto& roots = m_node_roots[i];
 
+        // An eliminated node's operations are part of its parents's, so it
+        // has no instruction. The first node in topological order is a root,
+        // so there's always an instruction before it.
+        const uint32_t num_instructions = m_tape.m_instructions.size();
+        slp_assert(state == NodeState::RECORDED || num_instructions > 0);
         m_tape.m_nodes.push_back(
             {top_list[i], static_cast<uint32_t>(i), m_exprs.first_partial(i),
              static_cast<uint32_t>(node_children.size()),
-             static_cast<uint32_t>(m_tape.m_instructions.size())});
+             state == NodeState::ELIMINATED ? num_instructions - 1
+                                            : num_instructions});
+        if (state == NodeState::ELIMINATED) {
+          continue;
+        }
 
         // Records an operation. With one root (e.g., for a gradient or
         // Hessian), its destination is recorded right away. Otherwise, the
@@ -674,12 +804,21 @@ class AdjointTape {
           }
         };
 
-        // Record an operation per child
         const size_t first_op = m_tape.m_op_partials.size();
         m_op_children.clear();
         for (size_t k = 0; k < node_children.size(); ++k) {
-          if (node_children[k] != SKIPPED_CHILD) {
-            record_op(m_exprs.first_partial(i) + k, node_children[k]);
+          const uint32_t child = node_children[k];
+          if (child == SKIPPED_CHILD) {
+            continue;
+          }
+
+          const uint32_t partial = m_exprs.first_partial(i) + k;
+          if (m_states[child] == NodeState::ELIMINATED) {
+            expand_eliminated_child(child, [&](uint32_t node, int sign) {
+              record_op(sign < 0 ? get_negation(partial) : partial, node);
+            });
+          } else {
+            record_op(partial, child);
           }
         }
         const auto num_ops =
