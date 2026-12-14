@@ -2467,11 +2467,11 @@ Args:
 
 constexpr char mkd_doc_slp_Real_expr[] = R"doc(The expression node)doc";
 
-constexpr char mkd_doc_slp_Real_m_graph[] =
+constexpr char mkd_doc_slp_Real_m_tape[] =
 R"doc(Used to update the value of this variable based on the values of its
-dependent variables)doc";
-
-constexpr char mkd_doc_slp_Real_m_graph_initialized[] = R"doc(Used for lazy initialization of m_graph)doc";
+dependent variables. It's created on the first value() call, and
+copies of this variable share it since they share the expression
+graph.)doc";
 
 constexpr char mkd_doc_slp_Real_operator_assign[] =
 R"doc(Assignment operator for scalar.
@@ -3811,6 +3811,8 @@ Precondition:
     lhs and rhs have the same dimensions.
 
 )doc";
+
+constexpr char mkd_doc_slp_detail_ValueTape[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_detail_assemble_blocks[] =
 R"doc(Assembles a matrix from a nested list of blocks.
