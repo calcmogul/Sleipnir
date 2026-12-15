@@ -85,10 +85,15 @@ mypy_path = [
 minversion = "6.0"
 pythonpath = [
   "examples/current_manager",
+  "examples/timebase_estimator",
   "python/test/autodiff",
   "python/test/optimization",
 ]
-testpaths = ["python/test", "examples/current_manager/test"]
+testpaths = [
+  "python/test",
+  "examples/current_manager/test",
+  "examples/timebase_estimator/test",
+]
 
 [tool.uv]
 cache-keys = [
