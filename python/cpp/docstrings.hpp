@@ -131,6 +131,10 @@ constexpr char mkd_doc_slp_22[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_23[] = R"doc()doc";
 
+constexpr char mkd_doc_slp_24[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_25[] = R"doc()doc";
+
 constexpr char mkd_doc_slp_Complex[] =
 R"doc(A complex-valued autodiff expression.
 
@@ -726,6 +730,246 @@ R"doc(Evaluates the Jacobian at wrt's value.
 
 Returns:
     The Jacobian at wrt's value.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2[] =
+R"doc(A 2D line of autodiff expressions.
+
+Lines are created by Problem::line2_decision_variable(), from
+constants, and by transforming lines by poses. A line has no
+orientation, so a direction and its negation describe the same line.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Line2_Line2[] =
+R"doc(Constructs a constant line through a point.
+
+Args:
+    point: A point on the line.
+    direction: The line's direction, which is normalized.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_Line2_2[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line2_angle_of[] =
+R"doc(Returns the angle of a direction.
+
+Args:
+    direction: The direction.
+
+Returns:
+    The angle in radians.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_closest_point_to_origin[] =
+R"doc(Returns the line's closest point to the origin.
+
+Returns:
+    The line's closest point to the origin.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_direction[] =
+R"doc(Returns the line's unit direction.
+
+Returns:
+    The line's unit direction.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_distance[] =
+R"doc(Returns a point's distance from the line.
+
+The distance isn't differentiable on the line. For constraints and
+costs that can reach zero distance, use signed_distance().
+
+Args:
+    point: The point.
+
+Returns:
+    The point's distance from the line.
+
+Precondition:
+    point has 2 rows.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_m_offset[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line2_m_rotation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line2_offset_of[] =
+R"doc(Returns the signed offset of the line through a point with a
+direction.
+
+The offset is the point's component along the direction rotated by
+90°.
+
+Args:
+    point: A point on the line.
+    direction: The line's direction.
+
+Returns:
+    The signed offset.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_set_value[] =
+R"doc(Sets the line's value.
+
+Args:
+    point: A point on the line.
+    direction: The line's direction.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line2_signed_distance[] =
+R"doc(Returns a point's signed distance from the line.
+
+The distance is positive to the left of direction() and negative to
+its right.
+
+Args:
+    point: The point.
+
+Returns:
+    The point's signed distance from the line.
+
+Precondition:
+    point has 2 rows.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3[] =
+R"doc(A 3D line of autodiff expressions.
+
+Lines are created by Problem::line3_decision_variable(), from
+constants, and by transforming lines by poses. A line has no
+orientation, so a direction and its negation describe the same line.
+
+Template Args:
+    Scalar_: Scalar type.)doc";
+
+constexpr char mkd_doc_slp_Line3_Line3[] =
+R"doc(Constructs a constant line through a point.
+
+Args:
+    point: A point on the line.
+    direction: The line's direction, which is normalized.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_Line3_2[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line3_closest_point_to_origin[] =
+R"doc(Returns the line's closest point to the origin.
+
+Returns:
+    The line's closest point to the origin.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_direction[] =
+R"doc(Returns the line's unit direction.
+
+Returns:
+    The line's unit direction.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_distance[] =
+R"doc(Returns a point's distance from the line.
+
+The distance isn't differentiable on the line.
+
+Args:
+    point: The point.
+
+Returns:
+    The point's distance from the line.
+
+Precondition:
+    point has 3 rows.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_frame_of[] =
+R"doc(Returns a rotation whose z-axis is a direction.
+
+Args:
+    direction: The direction.
+
+Returns:
+    The rotation.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_m_offset[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line3_m_rotation[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Line3_moment[] =
+R"doc(Returns the line's moment p × d, where p is any point on the line and
+d is its unit direction.
+
+This is the moment about the origin of a unit force acting along the
+line. It's normal to the plane through the line and the origin, so
+it's orthogonal to every point on the line. Its norm is the line's
+distance from the origin.
+
+Returns:
+    The line's moment.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_offset_of[] =
+R"doc(Returns the offset of the line through a point with a direction.
+
+The offset is the point's x and y components in frame_of(direction).
+
+Args:
+    point: A point on the line.
+    direction: The line's direction.
+
+Returns:
+    The offset.
+
+Precondition:
+    direction has nonzero norm.
+
+)doc";
+
+constexpr char mkd_doc_slp_Line3_set_value[] =
+R"doc(Sets the line's value.
+
+Args:
+    point: A point on the line.
+    direction: The line's direction.
+
+Precondition:
+    direction has nonzero norm.
 
 )doc";
 
@@ -2402,7 +2646,11 @@ Returns:
 
 constexpr char mkd_doc_slp_Problem[] = R"doc()doc";
 
-constexpr char mkd_doc_slp_Problem_2[] =
+constexpr char mkd_doc_slp_Problem_2[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Problem_3[] = R"doc()doc";
+
+constexpr char mkd_doc_slp_Problem_4[] =
 R"doc(This class allows the user to pose a constrained nonlinear
 optimization problem in natural mathematical notation and solve it.
 
@@ -2430,7 +2678,7 @@ mathematical form and it'll be converted for them.
 Template Args:
     Scalar: Scalar type.)doc";
 
-constexpr char mkd_doc_slp_Problem_3[] = R"doc()doc";
+constexpr char mkd_doc_slp_Problem_5[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_Problem_Problem[] = R"doc(Constructs the optimization problem.)doc";
 
@@ -2585,6 +2833,54 @@ R"doc(Returns the type of the highest order inequality constraint.
 
 Returns:
     The type of the highest order inequality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_line2_decision_variable[] =
+R"doc(Creates a 2D line decision variable in the optimization problem.
+
+2D line decision variables have an initial value of the x-axis.
+
+Returns:
+    A 2D line of decision variables in the optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_line2_parameter[] =
+R"doc(Creates a 2D line parameter in the optimization problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+2D line parameters have an initial value of the x-axis.
+
+Returns:
+    A 2D line of parameters in the optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_line3_decision_variable[] =
+R"doc(Creates a 3D line decision variable in the optimization problem.
+
+3D line decision variables have an initial value of the z-axis.
+
+Returns:
+    A 3D line of decision variables in the optimization problem.
+
+)doc";
+
+constexpr char mkd_doc_slp_Problem_line3_parameter[] =
+R"doc(Creates a 3D line parameter in the optimization problem.
+
+A parameter is a constant whose value can be changed between solves
+with set_value(). Unlike constants, parameters aren't folded into
+expressions.
+
+3D line parameters have an initial value of the z-axis.
+
+Returns:
+    A 3D line of parameters in the optimization problem.
 
 )doc";
 
@@ -6754,6 +7050,40 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_eq_6[] =
+R"doc(Equality operator that returns an equality constraint for two lines.
+
+The constraint is two equations in rhs's frame: lhs's direction has no
+component along rhs's y-axis, and neither does the difference of the
+lines' closest points to the origin. Its only solutions are equal
+lines, with either sign of direction.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_7[] =
+R"doc(Equality operator that returns an equality constraint for two lines.
+
+The constraint is four equations in rhs's frame: lhs's direction has
+no components along rhs's x- and y-axes, and neither does the
+difference of the lines' closest points to the origin. Its only
+solutions are equal lines, with either sign of direction.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_8[] =
 R"doc(Equality operator that returns equality constraints on the real and
 imaginary parts of each entry of two matrices.
 
@@ -6774,7 +7104,7 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_7[] =
+constexpr char mkd_doc_slp_operator_eq_9[] =
 R"doc(Equality operator that returns equality constraints on the real and
 imaginary parts of each entry of a matrix and a scalar.
 
@@ -6792,7 +7122,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_8[] =
+constexpr char mkd_doc_slp_operator_eq_10[] =
 R"doc(Equality operator that returns equality constraints on the real and
 imaginary parts of each entry of a scalar and a matrix.
 
@@ -6810,7 +7140,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_9[] =
+constexpr char mkd_doc_slp_operator_eq_11[] =
 R"doc(Equality operator that returns an equality constraint for two poses.
 
 The constraint is that the translations are equal and the rotations
@@ -6825,7 +7155,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_10[] =
+constexpr char mkd_doc_slp_operator_eq_12[] =
 R"doc(Equality operator that returns an equality constraint for two poses.
 
 The constraint is that the translations are equal and the rotations
@@ -6834,40 +7164,6 @@ are equal. See Rotation3's operator==.
 Args:
     lhs: Left-hand side.
     rhs: Right-hand side.
-
-Returns:
-    The equality constraint.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_eq_11[] =
-R"doc(Equality operator that returns an equality constraint for two Reals.
-
-Args:
-    lhs: Left-hand side.
-    rhs: Right-hand side.
-
-Template Args:
-    LHS: Left-hand side type.
-    RHS: Right-hand side type.
-    Scalar: Scalar type.
-
-Returns:
-    The equality constraint.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_eq_12[] =
-R"doc(Equality operator that returns an equality constraint for two Reals.
-
-Args:
-    lhs: Left-hand side.
-    rhs: Right-hand side.
-
-Template Args:
-    LHS: Left-hand side type.
-    RHS: Right-hand side type.
-    Scalar: Scalar type.
 
 Returns:
     The equality constraint.
@@ -6892,6 +7188,40 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_eq_14[] =
+R"doc(Equality operator that returns an equality constraint for two Reals.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Template Args:
+    LHS: Left-hand side type.
+    RHS: Right-hand side type.
+    Scalar: Scalar type.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_15[] =
+R"doc(Equality operator that returns an equality constraint for two Reals.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Template Args:
+    LHS: Left-hand side type.
+    RHS: Right-hand side type.
+    Scalar: Scalar type.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_16[] =
 R"doc(Equality operator that returns an equality constraint for two
 rotations.
 
@@ -6908,7 +7238,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_15[] =
+constexpr char mkd_doc_slp_operator_eq_17[] =
 R"doc(Equality operator that returns an equality constraint for two
 rotations.
 
@@ -6926,7 +7256,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_16[] =
+constexpr char mkd_doc_slp_operator_eq_18[] =
 R"doc(Equality operator that returns an equality constraint for two
 similarity transforms.
 
@@ -6942,7 +7272,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_17[] =
+constexpr char mkd_doc_slp_operator_eq_19[] =
 R"doc(Equality operator that returns an equality constraint for two
 similarity transforms.
 
@@ -6958,43 +7288,12 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_18[] =
-R"doc(Equality operator that returns an equality constraint for two
-similarity twists.
-
-The constraint is that the linear parts are equal, the angular parts
-are equal, and the log-scale parts are equal.
-
-Args:
-    lhs: Left-hand side.
-    rhs: Right-hand side.
-
-Returns:
-    The equality constraint.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_eq_19[] =
-R"doc(Equality operator that returns an equality constraint for two
-similarity twists.
-
-The constraint is that the linear parts are equal, the angular parts
-are equal, and the log-scale parts are equal.
-
-Args:
-    lhs: Left-hand side.
-    rhs: Right-hand side.
-
-Returns:
-    The equality constraint.
-
-)doc";
-
 constexpr char mkd_doc_slp_operator_eq_20[] =
-R"doc(Equality operator that returns an equality constraint for two twists.
+R"doc(Equality operator that returns an equality constraint for two
+similarity twists.
 
-The constraint is that the linear parts are equal and the angular
-parts are equal.
+The constraint is that the linear parts are equal, the angular parts
+are equal, and the log-scale parts are equal.
 
 Args:
     lhs: Left-hand side.
@@ -7006,6 +7305,22 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_eq_21[] =
+R"doc(Equality operator that returns an equality constraint for two
+similarity twists.
+
+The constraint is that the linear parts are equal, the angular parts
+are equal, and the log-scale parts are equal.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_22[] =
 R"doc(Equality operator that returns an equality constraint for two twists.
 
 The constraint is that the linear parts are equal and the angular
@@ -7020,7 +7335,22 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_22[] =
+constexpr char mkd_doc_slp_operator_eq_23[] =
+R"doc(Equality operator that returns an equality constraint for two twists.
+
+The constraint is that the linear parts are equal and the angular
+parts are equal.
+
+Args:
+    lhs: Left-hand side.
+    rhs: Right-hand side.
+
+Returns:
+    The equality constraint.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_eq_24[] =
 R"doc(Equality operator that returns an equality constraint for two unit
 vectors.
 
@@ -7041,7 +7371,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_23[] =
+constexpr char mkd_doc_slp_operator_eq_25[] =
 R"doc(Equality operator that returns an equality constraint for a unit
 vector and a constant direction.
 
@@ -7057,7 +7387,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_eq_24[] =
+constexpr char mkd_doc_slp_operator_eq_26[] =
 R"doc(Equality operator that returns an equality constraint for a constant
 direction and a unit vector.
 
@@ -7212,26 +7542,34 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_3[] =
-R"doc(Matrix multiplication operator.
+R"doc(Transforms a 2D line.
+
+The result contains the transformed points of the line.
 
 Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
-
-Template Args:
-    LHS: Operator left-hand side type.
-    RHS: Operator right-hand side type.
-    Scalar: Scalar type.
+    lhs: The pose.
+    rhs: The line.
 
 Returns:
-    Result of multiplication.
-
-Precondition:
-    lhs.cols() = rhs.rows().
+    The transformed line.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_4[] =
+R"doc(Transforms a 3D line.
+
+The result contains the transformed points of the line.
+
+Args:
+    lhs: The pose.
+    rhs: The line.
+
+Returns:
+    The transformed line.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_5[] =
 R"doc(Matrix multiplication operator.
 
 Args:
@@ -7251,25 +7589,8 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_5[] =
-R"doc(Matrix-scalar multiplication operator.
-
-Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
-
-Template Args:
-    LHS: Operator left-hand side type.
-    RHS: Operator right-hand side type.
-    Scalar: Scalar type.
-
-Returns:
-    Result of multiplication.
-
-)doc";
-
 constexpr char mkd_doc_slp_operator_mul_6[] =
-R"doc(Scalar-matrix multiplication operator.
+R"doc(Matrix multiplication operator.
 
 Args:
     lhs: Operator left-hand side.
@@ -7282,6 +7603,9 @@ Template Args:
 
 Returns:
     Result of multiplication.
+
+Precondition:
+    lhs.cols() = rhs.rows().
 
 )doc";
 
@@ -7320,6 +7644,40 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_9[] =
+R"doc(Matrix-scalar multiplication operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Template Args:
+    LHS: Operator left-hand side type.
+    RHS: Operator right-hand side type.
+    Scalar: Scalar type.
+
+Returns:
+    Result of multiplication.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_10[] =
+R"doc(Scalar-matrix multiplication operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Template Args:
+    LHS: Operator left-hand side type.
+    RHS: Operator right-hand side type.
+    Scalar: Scalar type.
+
+Returns:
+    Result of multiplication.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_11[] =
 R"doc(Transforms a 2D point.
 
 The result is Rp + t, where p is the point, and R and t are the pose's
@@ -7334,39 +7692,6 @@ Returns:
 
 Precondition:
     rhs is 2D.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_mul_10[] =
-R"doc(Composes two poses.
-
-lhs * rhs transforms by rhs, then by lhs. If rhs is a pose in lhs's
-frame, the result is that pose in lhs's parent frame.
-
-Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
-
-Returns:
-    The composed pose.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_mul_11[] =
-R"doc(Transforms a 3D point.
-
-The result is Rp + t, where p is the point, and R and t are the pose's
-rotation and translation.
-
-Args:
-    lhs: The pose.
-    rhs: The point.
-
-Returns:
-    The transformed point.
-
-Precondition:
-    rhs is 3D.
 
 )doc";
 
@@ -7386,6 +7711,39 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_13[] =
+R"doc(Transforms a 3D point.
+
+The result is Rp + t, where p is the point, and R and t are the pose's
+rotation and translation.
+
+Args:
+    lhs: The pose.
+    rhs: The point.
+
+Returns:
+    The transformed point.
+
+Precondition:
+    rhs is 3D.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_14[] =
+R"doc(Composes two poses.
+
+lhs * rhs transforms by rhs, then by lhs. If rhs is a pose in lhs's
+frame, the result is that pose in lhs's parent frame.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The composed pose.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_15[] =
 R"doc(Composes two rotations with complex multiplication.
 
 lhs * rhs rotates by rhs, then by lhs, so the angles add.
@@ -7399,7 +7757,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_14[] =
+constexpr char mkd_doc_slp_operator_mul_16[] =
 R"doc(Rotates a 2D vector.
 
 Args:
@@ -7414,7 +7772,7 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_15[] =
+constexpr char mkd_doc_slp_operator_mul_17[] =
 R"doc(Rotates a 2D unit vector.
 
 Args:
@@ -7429,7 +7787,7 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_16[] =
+constexpr char mkd_doc_slp_operator_mul_18[] =
 R"doc(Composes two rotations with the Hamilton product.
 
 lhs * rhs rotates by rhs, then by lhs.
@@ -7443,7 +7801,7 @@ Returns:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_17[] =
+constexpr char mkd_doc_slp_operator_mul_19[] =
 R"doc(Rotates a 3D vector.
 
 Args:
@@ -7458,7 +7816,7 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_18[] =
+constexpr char mkd_doc_slp_operator_mul_20[] =
 R"doc(Rotates a 3D unit vector.
 
 Args:
@@ -7473,7 +7831,7 @@ Precondition:
 
 )doc";
 
-constexpr char mkd_doc_slp_operator_mul_19[] =
+constexpr char mkd_doc_slp_operator_mul_21[] =
 R"doc(Transforms a 2D point.
 
 The result is sRp + t, where p is the point, and s, R, and t are the
@@ -7488,40 +7846,6 @@ Returns:
 
 Precondition:
     rhs is 2D.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_mul_20[] =
-R"doc(Composes two similarity transforms.
-
-lhs * rhs transforms by rhs, then by lhs. If rhs is a similarity
-transform in lhs's frame, the result is that transform in lhs's parent
-frame.
-
-Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
-
-Returns:
-    The composed similarity transform.
-
-)doc";
-
-constexpr char mkd_doc_slp_operator_mul_21[] =
-R"doc(Transforms a 3D point.
-
-The result is sRp + t, where p is the point, and s, R, and t are the
-similarity transform's scale, rotation, and translation.
-
-Args:
-    lhs: The similarity transform.
-    rhs: The point.
-
-Returns:
-    The transformed point.
-
-Precondition:
-    rhs is 3D.
 
 )doc";
 
@@ -7542,26 +7866,36 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_23[] =
-R"doc(Scales a similarity twist.
+R"doc(Transforms a 3D point.
+
+The result is sRp + t, where p is the point, and s, R, and t are the
+similarity transform's scale, rotation, and translation.
 
 Args:
-    lhs: The similarity twist.
-    rhs: The factor.
+    lhs: The similarity transform.
+    rhs: The point.
 
 Returns:
-    The scaled similarity twist.
+    The transformed point.
+
+Precondition:
+    rhs is 3D.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_24[] =
-R"doc(Scales a similarity twist.
+R"doc(Composes two similarity transforms.
+
+lhs * rhs transforms by rhs, then by lhs. If rhs is a similarity
+transform in lhs's frame, the result is that transform in lhs's parent
+frame.
 
 Args:
-    lhs: The factor.
-    rhs: The similarity twist.
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
 
 Returns:
-    The scaled similarity twist.
+    The composed similarity transform.
 
 )doc";
 
@@ -7590,26 +7924,26 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_27[] =
-R"doc(Scales a twist.
+R"doc(Scales a similarity twist.
 
 Args:
-    lhs: The twist.
+    lhs: The similarity twist.
     rhs: The factor.
 
 Returns:
-    The scaled twist.
+    The scaled similarity twist.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_28[] =
-R"doc(Scales a twist.
+R"doc(Scales a similarity twist.
 
 Args:
     lhs: The factor.
-    rhs: The twist.
+    rhs: The similarity twist.
 
 Returns:
-    The scaled twist.
+    The scaled similarity twist.
 
 )doc";
 
@@ -7638,26 +7972,26 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_31[] =
-R"doc(Multiplication operator.
+R"doc(Scales a twist.
 
 Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
+    lhs: The twist.
+    rhs: The factor.
 
 Returns:
-    The product.
+    The scaled twist.
 
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_32[] =
-R"doc(Multiplication operator.
+R"doc(Scales a twist.
 
 Args:
-    lhs: Operator left-hand side.
-    rhs: Operator right-hand side.
+    lhs: The factor.
+    rhs: The twist.
 
 Returns:
-    The product.
+    The scaled twist.
 
 )doc";
 
@@ -7674,6 +8008,30 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_operator_mul_34[] =
+R"doc(Multiplication operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The product.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_35[] =
+R"doc(Multiplication operator.
+
+Args:
+    lhs: Operator left-hand side.
+    rhs: Operator right-hand side.
+
+Returns:
+    The product.
+
+)doc";
+
+constexpr char mkd_doc_slp_operator_mul_36[] =
 R"doc(Multiplication operator.
 
 Args:

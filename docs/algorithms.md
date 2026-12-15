@@ -440,16 +440,18 @@ The algorithm is described in more detail in section 3.8 of [^2].
 
 Decision variables created with the following functions lie on a manifold M embedded in ℝⁿ.
 
-| Function                                    | Manifold                       |
-| ------------------------------------------- | ------------------------------ |
-| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ    |
-| `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers |
-| `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions     |
-| `Problem::pose2_decision_variable()`        | SE(2), as ℝ² × SO(2)           |
-| `Problem::pose3_decision_variable()`        | SE(3), as ℝ³ × SO(3)           |
-| `Problem::similarity2_decision_variable()`  | Sim(2), as ℝ² × SO(2) × ℝ      |
-| `Problem::similarity3_decision_variable()`  | Sim(3), as ℝ³ × SO(3) × ℝ      |
-| `Problem::manifold_decision_variable(M, …)` | M, any `Manifold`              |
+| Function                                    | Manifold                           |
+| ------------------------------------------- | ---------------------------------- |
+| `Problem::unit_vector_decision_variable(n)` | Sⁿ⁻¹, as unit vectors in ℝⁿ        |
+| `Problem::rotation2_decision_variable()`    | SO(2), as unit complex numbers     |
+| `Problem::rotation3_decision_variable()`    | SO(3), as unit quaternions         |
+| `Problem::pose2_decision_variable()`        | SE(2), as ℝ² × SO(2)               |
+| `Problem::pose3_decision_variable()`        | SE(3), as ℝ³ × SO(3)               |
+| `Problem::similarity2_decision_variable()`  | Sim(2), as ℝ² × SO(2) × ℝ          |
+| `Problem::similarity3_decision_variable()`  | Sim(3), as ℝ³ × SO(3) × ℝ          |
+| `Problem::line2_decision_variable()`        | 2D lines, as SO(2) × ℝ             |
+| `Problem::line3_decision_variable()`        | 3D lines, as direction frames × ℝ² |
+| `Problem::manifold_decision_variable(M, …)` | M, any `Manifold`                  |
 
 ### Retractions
 
@@ -545,6 +547,28 @@ R_q(p) = y gives exp(p/2) = q⁻¹y = r. Choosing the sign of r so r_w ≥ 0, wi
 
 which is the geodesic distance 2θ times the unit rotation axis. 2θ/n is evaluated as 2/r_w (1 − n²/(3r_w²)) when n⁴/(5r_w⁴) < ε.
 
+#### Direction frames
+
+A direction frame is a direction in ℝ³ with a basis for the plane orthogonal to it, stored as a unit quaternion q. q's z-axis is the direction, and its x- and y-axes are the basis. The retraction tilts the direction along a great circle by the angle ‖p‖ without spinning the basis about it, so it's the exponential map of the direction:
+
+```
+  R_q(p) = q exp((p₀, p₁, 0)/2)
+```
+
+with the second-order Taylor polynomial
+
+```
+  R_q(p) = q (1 − ‖p‖²/8, p₀/2, p₁/2, 0) + O(‖p‖³)
+```
+
+The logarithm measures the step between the directions and ignores the bases. With v = q⁻¹(y e_z y⁻¹), the direction of y in q's frame, n = ‖(v₀, v₁)‖, and θ = atan2(n, v₂),
+
+```
+  log_q(y) = θ/n (−v₁, v₀)
+```
+
+which is R_q's inverse for directions, since exp((p₀, p₁, 0)/2) tilts e_z by ‖p‖ toward (p₁, −p₀, 0)/‖p‖. θ/n is evaluated as 1/v₂ (1 − n²/(3v₂²)) when n⁴/(5v₂⁴) < ε.
+
 #### SE(2) and SE(3)
 
 Poses use the product retraction (t + pₜ, R_r(p_r)), where t is the translation, r is the rotation (z for SE(2) and q for SE(3)), and pₜ and p_r are the translation and rotation parts of p. The translation is Euclidean, and the rotation uses its SO(2) or SO(3) retraction.
@@ -552,6 +576,10 @@ Poses use the product retraction (t + pₜ, R_r(p_r)), where t is the translatio
 #### Sim(2) and Sim(3)
 
 Similarity transforms store a log scale σ, with scale s = exp(σ), and use the product retraction (t + pₜ, R_r(p_r), σ + p_σ), where p_σ is the log scale part of p. Like the translation, the log scale is Euclidean.
+
+#### Lines
+
+A 2D line stores a rotation z and a signed offset ρ, and is the set of points ρ z e_y + s z e_x for real s. A 3D line stores a direction frame q and an offset (a, b), and is the set of points q(a, b, 0) + s q e_z. Both use the product retraction, with the offsets Euclidean.
 
 ### Constraints on manifold variables
 
@@ -562,7 +590,11 @@ Similarity transforms store a log scale σ, with scale s = exp(σ), and use the 
   Rotation3:  rotation vector of q₂⁻¹ q₁ = 0       (3 equations)
   UnitVector: Bᵀ log_b(a) = 0                      (n − 1 equations)
   Pose2/3:    translations equal, rotations equal
+  Line2:      sin(angle(z₂⁻¹ z₁)) = 0, ρ₁ cos(angle(z₂⁻¹ z₁)) − ρ₂ = 0
+  Line3:      (q₂⁻¹ q₁ e_z)₀,₁ = 0, (q₂⁻¹ q₁ (a₁, b₁, 0))₀,₁ − (a₂, b₂) = 0
 ```
+
+The line constraints are in the second line's frame. The first line's direction is parallel to the second's, which holds for either sign, and the first line's closest point lies on the second line.
 
 log_b(a) = atan2(‖r‖, a·b)/‖r‖ r with r = a − (a·b)b (equation (10.6) of [^3]) is undefined for exactly opposite unit vectors. B is an orthonormal basis of b's tangent space from a Householder reflection built around b's value when the constraint is created. If b is constant, B is exact. If b is a decision variable, B stays valid unless b moves to a single point more than 90° from that value.
 

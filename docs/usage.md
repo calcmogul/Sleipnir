@@ -555,7 +555,7 @@ The plot shows each loss and its pull on the solution, the loss's derivative wit
 
 ### Manifold optimization
 
-Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
+Use manifold decision variables for unit vectors, rotations, poses, similarity transforms, and lines instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
 
 ### Custom manifolds
 

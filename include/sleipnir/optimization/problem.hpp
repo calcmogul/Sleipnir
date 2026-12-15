@@ -25,6 +25,8 @@
 #include "sleipnir/autodiff/gradient.hpp"
 #include "sleipnir/autodiff/hessian.hpp"
 #include "sleipnir/autodiff/jacobian.hpp"
+#include "sleipnir/autodiff/line2.hpp"
+#include "sleipnir/autodiff/line3.hpp"
 #include "sleipnir/autodiff/matrix.hpp"
 #include "sleipnir/autodiff/pose2.hpp"
 #include "sleipnir/autodiff/pose3.hpp"
@@ -34,6 +36,7 @@
 #include "sleipnir/autodiff/similarity2.hpp"
 #include "sleipnir/autodiff/similarity3.hpp"
 #include "sleipnir/autodiff/unit_vector.hpp"
+#include "sleipnir/optimization/manifold/direction_frame_manifold.hpp"
 #include "sleipnir/optimization/manifold/manifold.hpp"
 #include "sleipnir/optimization/manifold/manifold_point.hpp"
 #include "sleipnir/optimization/manifold/so2_manifold.hpp"
@@ -526,6 +529,68 @@ class Problem {
     auto log_scale = real_parameter();
     return Similarity3{std::move(translation), std::move(rotation),
                        std::move(log_scale)};
+  }
+
+  /// Creates a 2D line decision variable in the optimization problem.
+  ///
+  /// 2D line decision variables have an initial value of the x-axis.
+  ///
+  /// @return A 2D line of decision variables in the optimization problem.
+  [[nodiscard]]
+  Line2<Scalar> line2_decision_variable() {
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto rotation = rotation2_decision_variable();
+    auto offset = real_decision_variable();
+    return Line2{std::move(rotation), std::move(offset)};
+  }
+
+  /// Creates a 2D line parameter in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// 2D line parameters have an initial value of the x-axis.
+  ///
+  /// @return A 2D line of parameters in the optimization problem.
+  [[nodiscard]]
+  Line2<Scalar> line2_parameter() {
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto rotation = rotation2_parameter();
+    auto offset = real_parameter();
+    return Line2{std::move(rotation), std::move(offset)};
+  }
+
+  /// Creates a 3D line decision variable in the optimization problem.
+  ///
+  /// 3D line decision variables have an initial value of the z-axis.
+  ///
+  /// @return A 3D line of decision variables in the optimization problem.
+  [[nodiscard]]
+  Line3<Scalar> line3_decision_variable() {
+    Rotation3<Scalar> rotation =
+        manifold_decision_variable(DirectionFrameManifold<Scalar>{});
+
+    auto offset = real_decision_variable(2);
+    return Line3{std::move(rotation), std::move(offset)};
+  }
+
+  /// Creates a 3D line parameter in the optimization problem.
+  ///
+  /// A parameter is a constant whose value can be changed between solves with
+  /// set_value(). Unlike constants, parameters aren't folded into expressions.
+  ///
+  /// 3D line parameters have an initial value of the z-axis.
+  ///
+  /// @return A 3D line of parameters in the optimization problem.
+  [[nodiscard]]
+  Line3<Scalar> line3_parameter() {
+    // Create components separately because MSVC has incorrect evaluation order:
+    // https://developercommunity.visualstudio.com/t/Incorrect-evaluation-order-of-initialize/10993665
+    auto rotation = rotation3_parameter();
+    auto offset = real_parameter(2);
+    return Line3{std::move(rotation), std::move(offset)};
   }
 
   /// Creates a decision variable on a manifold in the optimization problem.

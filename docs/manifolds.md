@@ -41,6 +41,8 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `problem.pose3_decision_variable()`           | `Pose3`        | 3D poses, SE(3)            | identity           |
 | `problem.similarity2_decision_variable()`     | `Similarity2`  | 2D similarities, Sim(2)    | identity           |
 | `problem.similarity3_decision_variable()`     | `Similarity3`  | 3D similarities, Sim(3)    | identity           |
+| `problem.line2_decision_variable()`           | `Line2`        | 2D lines                   | x-axis             |
+| `problem.line3_decision_variable()`           | `Line3`        | 3D lines                   | z-axis             |
 
 `value()` and `set_value()` use the forms below. `set_value()` normalizes unit vectors and quaternions.
 
@@ -52,6 +54,7 @@ Sleipnir stores each manifold decision variable as a point in ℝⁿ, like (cos 
 | `Rotation3`     | unit quaternion (w, x, y, z)                           |
 | `Pose2/3`       | `translation()` and `rotation()` parts                 |
 | `Similarity2/3` | `translation()`, `rotation()`, and `log_scale()` parts |
+| `Line2/3`       | `direction()` and `closest_point_to_origin()`          |
 
 Each decision variable has a parameter counterpart with the same initial value, like `problem.pose2_parameter()`. Parameters hold known values that change between solves.
 
@@ -405,6 +408,53 @@ problem.minimize(J)
 
 A pose graph in SE(3) can only spread the loop closure's error over positions and rotations. That bends the trajectory. With a scale per keyframe, the drift spreads over the trajectory instead, and the trajectory's shape is recovered.
 
+## Lines
+
+An infinite line has two degrees of freedom in 2D and four in 3D. A point and a direction have more, since sliding the point along the line or scaling the direction doesn't move the line. `Line2` and `Line3` store a line with exactly its degrees of freedom, so they need no constraints:
+
+* `Line2` stores a rotation whose x-axis is the direction, and the signed distance of the line from the origin along the rotation's y-axis.
+* `Line3` stores the direction with a basis for the plane orthogonal to it, and the line's closest point to the origin in that basis. The direction and basis are a quaternion's z-axis and its x- and y-axes. Steps tilt the direction without spinning the basis about it, since spinning the basis would move the closest point.
+
+Both are smooth everywhere, including for lines through the origin. `Line2(point, direction)` and `Line3(point, direction)` construct a constant line, and `set_value(point, direction)` sets a decision variable's value. The direction needn't be normalized.
+
+`direction()` returns the line's unit direction, and `closest_point_to_origin()` returns its closest point to the origin. `Line3::moment()` returns the line's moment p × d for any point p on the line, the moment about the origin of a unit force acting along the line. It's normal to the plane through the line and the origin. `pose * line` transforms a line.
+
+Lines are unoriented, so `direction()`'s sign is arbitrary. Write costs that don't depend on it. For example, the squared distance from a point p to a line is ‖(o − p) × d‖², where o is the closest point and d is the direction:
+
+<div class="lang-cpp">
+
+```cpp
+auto line = problem.line3_decision_variable();
+line.set_value(Eigen::Vector3d{0.0, 0.0, 1.0}, Eigen::Vector3d{1.0, 1.0, 0.0});
+
+slp::Real J = 0.0;
+for (const auto& p : points) {
+  J += slp::cross(line.closest_point_to_origin() - p,
+                  slp::RealVector<double>{line.direction()})
+           .squared_norm();
+}
+problem.minimize(J);
+```
+
+</div>
+<div class="lang-py">
+
+```py
+from sleipnir.autodiff import Real, cross
+
+line = problem.line3_decision_variable()
+line.set_value(np.array([[0.0], [0.0], [1.0]]), np.array([[1.0], [1.0], [0.0]]))
+
+J = Real(0.0)
+for p in points:
+    J += cross(line.closest_point_to_origin() - p, line.direction()).squared_norm()
+problem.minimize(J)
+```
+
+</div>
+
+`==` between two lines constrains them to be the same line, with either direction.
+
 ## What the solver sees
 
 Each iteration, the solver builds the Newton step in the _tangent space_. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.
@@ -419,5 +469,7 @@ Because the manifold curves, mapping a step back onto it is nonlinear. The solve
 * a `Rotation3`'s w, x, y, and z
 * a pose's translation followed by its rotation
 * a similarity transform's translation, rotation, and log scale
+* a `Line2`'s rotation followed by its signed distance from the origin
+* a `Line3`'s quaternion w, x, y, and z, followed by its closest point's coordinates in the basis
 
 The gradient, Hessian, and Jacobians are with respect to the tangent space. The tangent space has one dimension per degree of freedom. When the problem has manifold variables, these matrices have fewer columns than `x` has rows.

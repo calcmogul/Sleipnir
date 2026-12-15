@@ -49,10 +49,10 @@ void bind_similarity_twist2(nb::class_<SimilarityTwist2<double>>& cls) {
 
   cls.def(
       "__mul__", [](const T& lhs, const V& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 23));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 25));
   cls.def(
       "__rmul__", [](const T& rhs, const V& lhs) { return lhs * rhs; },
-      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 24));
+      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 26));
   cls.def(
       "__add__", [](const T& lhs, const T& rhs) { return lhs + rhs; },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, add, 6));
@@ -64,7 +64,7 @@ void bind_similarity_twist2(nb::class_<SimilarityTwist2<double>>& cls) {
       DOC(slp, operator, sub, 9));
   cls.def(
       "__eq__", [](const T& lhs, const T& rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 18));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 20));
 }
 
 }  // namespace slp

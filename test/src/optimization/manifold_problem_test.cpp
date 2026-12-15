@@ -20,12 +20,15 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/pose2.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation3.hpp>
 #include <sleipnir/autodiff/similarity2.hpp>
 #include <sleipnir/autodiff/unit_vector.hpp>
+#include <sleipnir/optimization/manifold/direction_frame_manifold.hpp>
 #include <sleipnir/optimization/manifold/so2_manifold.hpp>
 #include <sleipnir/optimization/manifold/so3_manifold.hpp>
 #include <sleipnir/optimization/manifold/sphere_manifold.hpp>
@@ -66,6 +69,71 @@ void check_iterates_on_manifold(slp::Problem<T>& problem, int offset,
     CHECK_THAT(info.x.segment(offset, size).norm(),
                WithinAbs(T(1), rounding_tolerance<T>(10)));
   });
+}
+
+/// Checks a problem's gradient and Hessian at the initial guess against finite
+/// differences of the cost along the manifold's retraction.
+///
+/// @tparam T Scalar type.
+/// @tparam F Cost function type.
+/// @param problem The problem.
+/// @param manifold The problem's manifold.
+/// @param cost Function that returns the cost at a point in the manifold's
+///     ambient coordinates.
+template <typename T, typename F>
+void check_derivatives_match_finite_differences(
+    slp::Problem<T>& problem, const slp::ProductManifold<T>& manifold,
+    F&& cost) {
+  using std::cbrt;
+  using std::sqrt;
+
+  constexpr T ε = std::numeric_limits<T>::epsilon();
+
+  Eigen::VectorX<T> x;
+  Eigen::VectorX<T> g;
+  Eigen::MatrixX<T> H;
+  problem.add_callback([&](const slp::IterationInfo<T>& info) {
+    x = info.x;
+    g = info.g;
+    H = Eigen::SparseMatrix<T>{info.H.template selfadjointView<Eigen::Lower>()};
+    return slp::ControlFlow::BREAK;
+  });
+
+  CHECK(problem.solve() == slp::ExitStatus::CALLBACK_REQUESTED_STOP);
+
+  const int k = manifold.tangent_dimension();
+  REQUIRE(g.rows() == k);
+  REQUIRE(H.rows() == k);
+  REQUIRE(H.cols() == k);
+
+  // The cost at the retraction Rₓ(p)
+  auto f = [&](const Eigen::VectorX<T>& p) {
+    return cost(manifold.retraction(x, T(1), p));
+  };
+
+  // Central differences have O(h²) truncation plus O(ε/h) rounding error, which
+  // h = ∛ε balances at O(ε^(2/3))
+  const T h = cbrt(ε);
+  for (int i = 0; i < k; ++i) {
+    Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
+    e_i[i] = h;
+    CHECK_THAT((f(e_i) - f(-e_i)) / (T(2) * h), WithinAbs(g[i], T(10) * h * h));
+  }
+
+  // Mixed second differences have O(h²) truncation plus O(ε/h²) rounding error,
+  // which h = ∜ε balances at O(√ε)
+  const T h2 = sqrt(sqrt(ε));
+  for (int i = 0; i < k; ++i) {
+    for (int j = 0; j < k; ++j) {
+      Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
+      Eigen::VectorX<T> e_j = Eigen::VectorX<T>::Zero(k);
+      e_i[i] = h2;
+      e_j[j] = h2;
+      T d2 = (f(e_i + e_j) - f(e_i - e_j) - f(-e_i + e_j) + f(-e_i - e_j)) /
+             (T(4) * h2 * h2);
+      CHECK_THAT(d2, WithinAbs(H(i, j), T(50) * sqrt(ε)));
+    }
+  }
 }
 
 }  // namespace
@@ -398,6 +466,76 @@ TEMPLATE_TEST_CASE("Problem - Sim(3) point set registration",
              WithinAbs(s_true, solution_tolerance<T>(1)));
 }
 
+TEMPLATE_TEST_CASE("Problem - 2D line fitting", "[Problem][Manifold]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  // Points on the line y = x/2 + 1
+  const Eigen::Vector2<T> point_true{T(0), T(1)};
+  const Eigen::Vector2<T> direction_true =
+      Eigen::Vector2<T>{T(2), T(1)}.normalized();
+
+  slp::Problem<T> problem;
+  auto line = problem.line2_decision_variable();
+
+  // The squared distance from a point p to the line is (d × (p − o))², where d
+  // is the line's direction and o is its closest point to the origin
+  slp::Real cost{T(0)};
+  for (T s : {T(-3), T(-1), T(0.5), T(2), T(4)}) {
+    Eigen::Vector2<T> p = point_true + s * direction_true;
+    slp::Real distance{slp::cross(slp::RealVector<T>{line.direction()},
+                                  p - line.closest_point_to_origin())};
+    cost += distance * distance;
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 0, 2);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  using std::abs;
+  CHECK_THAT(abs(line.direction().value().dot(direction_true)),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+  Eigen::Vector2<T> closest_true =
+      point_true - point_true.dot(direction_true) * direction_true;
+  CHECK_THAT(line.closest_point_to_origin().value(),
+             WithinAbs(closest_true, solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - 3D line fitting through the origin",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  // Points on a line through the origin, where the line's closest point to the
+  // origin is zero
+  const Eigen::Vector3<T> direction_true =
+      Eigen::Vector3<T>{T(1), T(-2), T(0.5)}.normalized();
+
+  slp::Problem<T> problem;
+  auto line = problem.line3_decision_variable();
+  line.set_value(Eigen::Vector3<T>{T(0.5), T(0.2), T(-0.3)},
+                 Eigen::Vector3<T>{T(1), T(-1), T(1)});
+
+  // The squared distance from a point p to the line is ‖(p − o) × d‖², where d
+  // is the line's direction and o is its closest point to the origin
+  slp::Real cost{T(0)};
+  for (T s : {T(-3), T(-1), T(0.5), T(2), T(4)}) {
+    Eigen::Vector3<T> p = s * direction_true;
+    cost += slp::cross(p - line.closest_point_to_origin(),
+                       slp::RealVector<T>{line.direction()})
+                .squared_norm();
+  }
+  problem.minimize(cost);
+  check_iterates_on_manifold(problem, 0, 4);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  using std::abs;
+  CHECK_THAT(abs(line.direction().value().dot(direction_true)),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+  CHECK_THAT(line.closest_point_to_origin().value(),
+             WithinAbs(Eigen::Vector3<T>::Zero(), solution_tolerance<T>(1)));
+}
+
 TEMPLATE_TEST_CASE("Problem - Pose estimation with inequality constraints",
                    "[Problem][Manifold]", SCALAR_TYPES) {
   using T = TestType;
@@ -438,10 +576,6 @@ TEMPLATE_TEST_CASE("Problem - Pose estimation with inequality constraints",
 TEMPLATE_TEST_CASE("Problem - Manifold derivatives match finite differences",
                    "[Problem][Manifold]", SCALAR_TYPES) {
   using T = TestType;
-  using std::cbrt;
-  using std::sqrt;
-
-  constexpr T ε = std::numeric_limits<T>::epsilon();
 
   // A cost in the decision variables' ambient coordinates (e₀, e₁, u₀, u₁, u₂,
   // cos θ, sin θ, q_w, q_x, q_y, q_z) whose gradient is small enough that the
@@ -466,18 +600,6 @@ TEMPLATE_TEST_CASE("Problem - Manifold derivatives match finite differences",
   problem.minimize(cost(std::array{e[0], e[1], u[0], u[1], u[2], r2.cos(),
                                    r2.sin(), r3.w(), r3.x(), r3.y(), r3.z()}));
 
-  Eigen::VectorX<T> x;
-  Eigen::VectorX<T> g;
-  Eigen::MatrixX<T> H;
-  problem.add_callback([&](const slp::IterationInfo<T>& info) {
-    x = info.x;
-    g = info.g;
-    H = Eigen::SparseMatrix<T>{info.H.template selfadjointView<Eigen::Lower>()};
-    return slp::ControlFlow::BREAK;
-  });
-
-  CHECK(problem.solve() == slp::ExitStatus::CALLBACK_REQUESTED_STOP);
-
   constexpr slp::SphereManifold<T> sphere;
   constexpr slp::SO2Manifold<T> so2;
   constexpr slp::SO3Manifold<T> so3;
@@ -486,38 +608,38 @@ TEMPLATE_TEST_CASE("Problem - Manifold derivatives match finite differences",
   manifold.append(sphere, 3);
   manifold.append(so2);
   manifold.append(so3);
-  const int k = manifold.tangent_dimension();
-  REQUIRE(g.rows() == k);
-  REQUIRE(H.rows() == k);
-  REQUIRE(H.cols() == k);
 
-  // The cost at the retraction Rₓ(p)
-  auto f = [&](const Eigen::VectorX<T>& p) {
-    Eigen::VectorX<T> y = manifold.retraction(x, T(1), p);
-    return cost(y);
+  check_derivatives_match_finite_differences(problem, manifold, cost);
+}
+
+TEMPLATE_TEST_CASE("Problem - Line3 derivatives match finite differences",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  // A cost in the line's direction d and closest point to the origin o whose
+  // gradient is small enough that the problem isn't scaled
+  auto cost = [](const auto& d, const auto& o) {
+    return T(0.3) * d[0] - T(0.2) * d[1] * o[2] + T(0.5) * o[0] * o[1] +
+           T(0.4) * d[2] * d[2] * o[0] - T(0.6) * o[2] * o[2];
   };
 
-  // Central differences have O(h²) truncation plus O(ε/h) rounding error, which
-  // h = ∛ε balances at O(ε^(2/3))
-  const T h = cbrt(ε);
-  for (int i = 0; i < k; ++i) {
-    Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
-    e_i[i] = h;
-    CHECK_THAT((f(e_i) - f(-e_i)) / (T(2) * h), WithinAbs(g[i], T(10) * h * h));
-  }
+  slp::Problem<T> problem;
+  auto line = problem.line3_decision_variable();
+  line.set_value(Eigen::Vector3<T>{T(0.4), T(-0.7), T(0.2)},
+                 Eigen::Vector3<T>{T(0.3), T(-0.5), T(0.8)});
 
-  // Mixed second differences have O(h²) truncation plus O(ε/h²) rounding error,
-  // which h = ∜ε balances at O(√ε)
-  const T h2 = sqrt(sqrt(ε));
-  for (int i = 0; i < k; ++i) {
-    for (int j = 0; j < k; ++j) {
-      Eigen::VectorX<T> e_i = Eigen::VectorX<T>::Zero(k);
-      Eigen::VectorX<T> e_j = Eigen::VectorX<T>::Zero(k);
-      e_i[i] = h2;
-      e_j[j] = h2;
-      T d2 = (f(e_i + e_j) - f(e_i - e_j) - f(-e_i + e_j) + f(-e_i - e_j)) /
-             (T(4) * h2 * h2);
-      CHECK_THAT(d2, WithinAbs(H(i, j), T(50) * sqrt(ε)));
-    }
-  }
+  problem.minimize(cost(line.direction(), line.closest_point_to_origin()));
+
+  constexpr slp::DirectionFrameManifold<T> direction_frame;
+  slp::ProductManifold<T> manifold;
+  manifold.append(direction_frame);
+  manifold.append_euclidean(2);
+
+  // The line is stored as its frame's quaternion q and offset (a, b)
+  check_derivatives_match_finite_differences(
+      problem, manifold, [&](const Eigen::VectorX<T>& y) {
+        Eigen::Quaternion<T> q{y[0], y[1], y[2], y[3]};
+        return cost(q * Eigen::Vector3<T>::UnitZ(),
+                    q * Eigen::Vector3<T>{y[4], y[5], T(0)});
+      });
 }

@@ -135,7 +135,7 @@ void bind_complex_submatrix(nb::module_& autodiff,
         nb::is_operator(), "rhs"_a);
     cls.def(
         "__matmul__", [](const S& lhs, T rhs) { return lhs * rhs; },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
   });
   for_each_type<const RM&, const RS&>([&]<typename T> {
     cls.def(
@@ -146,7 +146,7 @@ void bind_complex_submatrix(nb::module_& autodiff,
         nb::is_operator(), "lhs"_a);
     cls.def(
         "__rmatmul__", [](const S& rhs, T lhs) { return lhs * rhs; },
-        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 4));
+        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 6));
   });
 
   // ComplexSubmatrix products with NumPy arrays. These are also handled by
@@ -160,7 +160,7 @@ void bind_complex_submatrix(nb::module_& autodiff,
         nb::is_operator(), "rhs"_a);
     cls.def(
         "__matmul__", [](const S& lhs, T rhs) { return lhs * rhs; },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
     cls.def(
         "__rmul__",
         [](const S& rhs, T lhs) {
@@ -169,7 +169,7 @@ void bind_complex_submatrix(nb::module_& autodiff,
         nb::is_operator(), "lhs"_a);
     cls.def(
         "__rmatmul__", [](const S& rhs, T lhs) { return lhs * rhs; },
-        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 4));
+        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 6));
   });
 
   // NumPy ufuncs with a ComplexSubmatrix operand call its operators and
@@ -207,11 +207,11 @@ void bind_complex_submatrix(nb::module_& autodiff,
   for_each_type<ComplexScalar, RealScalar, const V&, const C&>([&]<typename T> {
     cls.def(
         "__mul__", [](const S& lhs, T rhs) { return lhs * unwrap_scalar(rhs); },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 7));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 9));
     cls.def(
         "__rmul__",
         [](const S& rhs, T lhs) { return unwrap_scalar(lhs) * rhs; },
-        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 8));
+        nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 10));
     cls.def(
         "__truediv__",
         [](const S& lhs, T rhs) { return lhs / unwrap_scalar(rhs); },
@@ -287,13 +287,13 @@ void bind_complex_submatrix(nb::module_& autodiff,
   for_each_type<ComplexScalar, RealScalar, const V&, const C&>([&]<typename T> {
     cls.def(
         "__eq__", [](const S& lhs, T rhs) { return lhs == unwrap_scalar(rhs); },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
   });
   for_each_type<const M&, const S&, const RM&, const RS&, DenseReal,
                 DenseComplex>([&]<typename T> {
     cls.def(
         "__eq__", [](const S& lhs, T rhs) { return lhs == rhs; },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 6));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 8));
   });
 
   cls.def("__len__", &S::rows, DOC(slp, Submatrix, rows));
@@ -311,7 +311,7 @@ void bind_complex_submatrix(nb::module_& autodiff,
   for_each_type<SparseReal, SparseComplex>([&]<typename T> {
     cls.def(
         "__matmul__", [](const S& lhs, T rhs) { return lhs * rhs.value; },
-        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+        nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
   });
 }
 

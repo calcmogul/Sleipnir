@@ -10,6 +10,8 @@
 #include <sleipnir/autodiff/complex.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
 #include <sleipnir/autodiff/gradient.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/pose2.hpp>
 #include <sleipnir/autodiff/pose3.hpp>
@@ -80,6 +82,8 @@ NB_MODULE(_sleipnir, m) {
                                               DOC(slp, Similarity2)};
   nb::class_<Similarity3<double>> similarity3{autodiff, "Similarity3",
                                               DOC(slp, Similarity3)};
+  nb::class_<Line2<double>> line2{autodiff, "Line2", DOC(slp, Line2)};
+  nb::class_<Line3<double>> line3{autodiff, "Line3", DOC(slp, Line3)};
   nb::class_<Twist2<double>> twist2{autodiff, "Twist2", DOC(slp, Twist2)};
   nb::class_<Twist3<double>> twist3{autodiff, "Twist3", DOC(slp, Twist3)};
   nb::class_<SimilarityTwist2<double>> similarity_twist2{
@@ -147,10 +151,10 @@ vectors with tangent_size(rows, cols) entries.
   nb::class_<ManifoldPoint<double>> manifold_point{
       optimization, "ManifoldPoint", DOC(slp, ManifoldPoint)};
 
-  // The forward declaration in manifold_point.hpp sorts first, so it takes the
-  // first Problem docstring
+  // The forward declarations in line2.hpp, line3.hpp, and manifold_point.hpp
+  // sort first, so they take the first three Problem docstrings
   nb::class_<Problem<double>> problem{optimization, "Problem",
-                                      DOC(slp, Problem, 2)};
+                                      DOC(slp, Problem, 4)};
 
   nb::enum_<DynamicsType> dynamics_type{optimization, "DynamicsType",
                                         DOC(slp, DynamicsType)};
@@ -177,6 +181,8 @@ vectors with tangent_size(rows, cols) entries.
   bind_pose3(pose3);
   bind_similarity2(similarity2);
   bind_similarity3(similarity3);
+  bind_line2(line2);
+  bind_line3(line3);
   bind_twist2(twist2);
   bind_twist3(twist3);
   bind_similarity_twist2(similarity_twist2);

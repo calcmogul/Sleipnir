@@ -41,22 +41,22 @@ void bind_rotation2(nb::class_<Rotation2<double>>& cls) {
 
   cls.def(
       "__mul__", [](const UC& lhs, const UC& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 13));
-  cls.def(
-      "__matmul__",
-      [](const UC& lhs, const UnitVector<double>& rhs) { return lhs * rhs; },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 15));
   cls.def(
       "__matmul__",
+      [](const UC& lhs, const UnitVector<double>& rhs) { return lhs * rhs; },
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 17));
+  cls.def(
+      "__matmul__",
       [](const UC& lhs, const RealMatrix<double>& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 14));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 16));
   cls.def(
       "__matmul__",
       [](const UC& lhs, const Eigen::MatrixXd& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 14));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 16));
   cls.def(
       "__eq__", [](const UC& lhs, const UC& rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 14));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 16));
   cls.def("relative_to", &UC::relative_to, "other"_a,
           DOC(slp, Rotation2, relative_to));
   cls.def("inverse", &UC::inverse, DOC(slp, Rotation2, inverse));
