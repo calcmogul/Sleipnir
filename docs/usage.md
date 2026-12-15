@@ -525,7 +525,7 @@ Don't use a single dt variable. With cost N·dt, dt is poorly scaled and can fai
 
 ### Manifold optimization
 
-Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
+Use manifold decision variables for unit vectors, rotations, poses, similarity transforms, and lines instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
 
 ### Custom manifolds
 

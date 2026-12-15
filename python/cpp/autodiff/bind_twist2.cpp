@@ -43,10 +43,10 @@ void bind_twist2(nb::class_<Twist2<double>>& cls) {
 
   cls.def(
       "__mul__", [](const T& lhs, const V& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 27));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 29));
   cls.def(
       "__rmul__", [](const T& rhs, const V& lhs) { return lhs * rhs; },
-      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 28));
+      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 30));
   cls.def(
       "__add__", [](const T& lhs, const T& rhs) { return lhs + rhs; },
       nb::is_operator(), "rhs"_a, DOC(slp, operator, add, 8));
@@ -58,7 +58,7 @@ void bind_twist2(nb::class_<Twist2<double>>& cls) {
       DOC(slp, operator, sub, 11));
   cls.def(
       "__eq__", [](const T& lhs, const T& rhs) { return lhs == rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 20));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 22));
 }
 
 }  // namespace slp

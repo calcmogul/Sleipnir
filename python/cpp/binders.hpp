@@ -9,6 +9,8 @@
 #include <sleipnir/autodiff/gradient.hpp>
 #include <sleipnir/autodiff/hessian.hpp>
 #include <sleipnir/autodiff/jacobian.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/pose2.hpp>
 #include <sleipnir/autodiff/pose3.hpp>
@@ -59,6 +61,8 @@ void bind_pose2(nb::class_<Pose2<double>>& cls);
 void bind_pose3(nb::class_<Pose3<double>>& cls);
 void bind_similarity2(nb::class_<Similarity2<double>>& cls);
 void bind_similarity3(nb::class_<Similarity3<double>>& cls);
+void bind_line2(nb::class_<Line2<double>>& cls);
+void bind_line3(nb::class_<Line3<double>>& cls);
 void bind_twist2(nb::class_<Twist2<double>>& cls);
 void bind_twist3(nb::class_<Twist3<double>>& cls);
 void bind_similarity_twist2(nb::class_<SimilarityTwist2<double>>& cls);

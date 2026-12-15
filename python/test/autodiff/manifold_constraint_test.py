@@ -9,6 +9,8 @@ import pytest
 from scipy.spatial.transform import Rotation
 from sleipnir.autodiff import (
     ExpressionType,
+    Line2,
+    Line3,
     Pose3,
     RealMatrix,
     Rotation2,
@@ -59,6 +61,48 @@ def test_pose3_equality() -> None:
     )
     assert abs(pose.rotation().value() @ q_target) == pytest.approx(
         1.0, abs=solution_tolerance(1)
+    )
+
+
+def test_line2_equality_from_the_opposite_direction() -> None:
+    # The target's direction is opposite the initial direction, the x-axis
+    point = np.array([1.0, 2.0])
+    direction = np.array([-1.0, 0.2])
+    target = Line2(point, direction)
+
+    problem = Problem()
+    line = problem.line2_decision_variable()
+    problem.subject_to(line == target)
+
+    assert problem.equality_constraint_type() == ExpressionType.NONLINEAR
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    d = direction / np.linalg.norm(direction)
+    assert abs(line.direction().value().ravel() @ d) == pytest.approx(
+        1.0, abs=solution_tolerance(1)
+    )
+    assert line.closest_point_to_origin().value().ravel() == pytest.approx(
+        target.closest_point_to_origin().value().ravel(), abs=solution_tolerance(1)
+    )
+
+
+def test_line3_equality() -> None:
+    point = np.array([1.0, -0.5, 2.0])
+    direction = np.array([-1.0, 0.5, -0.3])
+    target = Line3(point, direction)
+
+    problem = Problem()
+    line = problem.line3_decision_variable()
+    problem.subject_to(line == target)
+
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    d = direction / np.linalg.norm(direction)
+    assert abs(line.direction().value().ravel() @ d) == pytest.approx(
+        1.0, abs=solution_tolerance(1)
+    )
+    assert line.closest_point_to_origin().value().ravel() == pytest.approx(
+        target.closest_point_to_origin().value().ravel(), abs=solution_tolerance(1)
     )
 
 

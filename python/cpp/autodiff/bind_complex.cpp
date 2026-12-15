@@ -168,13 +168,13 @@ void bind_complex(nb::module_& autodiff, nb::class_<Complex<double>>& cls) {
       [&]<typename T> {
         cls.def(
             "__mul__", [](const C& lhs, T rhs) { return lhs * rhs; },
-            nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 8));
+            nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 10));
         cls.def(
             "__imul__", [](const C& lhs, T rhs) { return lhs * rhs; },
-            nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 8));
+            nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 10));
         cls.def(
             "__rmul__", [](const C& rhs, T lhs) { return lhs * rhs; },
-            nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 7));
+            nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 9));
         if constexpr (!std::same_as<T, const RealMatrix<double>&>) {
           cls.def(
               "__rtruediv__", [](const C& rhs, T lhs) { return lhs / rhs; },

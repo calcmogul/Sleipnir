@@ -191,7 +191,7 @@ void bind_real_matrix(nb::module_& autodiff,
       [](const RealMatrix<double>& lhs, const RealMatrix<double>& rhs) {
         return lhs * rhs;
       },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
   cls.def(
       "__mul__",
       [](const RealMatrix<double>& lhs,
@@ -203,7 +203,7 @@ void bind_real_matrix(nb::module_& autodiff,
       "__matmul__",
       [](const RealMatrix<double>& lhs,
          const Submatrix<RealMatrix<double>>& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
   cls.def(
       "__rmul__",
       [](const RealMatrix<double>& rhs,
@@ -215,7 +215,7 @@ void bind_real_matrix(nb::module_& autodiff,
       "__rmatmul__",
       [](const RealMatrix<double>& rhs,
          const Submatrix<RealMatrix<double>>& lhs) { return lhs * rhs; },
-      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 6));
 
   // RealMatrix products with NumPy arrays. These are also handled by
   // __array_ufunc__ below, but type checkers only see these overloads.
@@ -230,7 +230,7 @@ void bind_real_matrix(nb::module_& autodiff,
       [](const RealMatrix<double>& lhs, Eigen::MatrixXd rhs) {
         return lhs * rhs;
       },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
   cls.def(
       "__rmul__",
       [](const RealMatrix<double>& rhs, Eigen::MatrixXd lhs) {
@@ -242,7 +242,7 @@ void bind_real_matrix(nb::module_& autodiff,
       [](const RealMatrix<double>& rhs, Eigen::MatrixXd lhs) {
         return lhs * rhs;
       },
-      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 6));
 
   // NumPy ufuncs with a RealMatrix operand call its operators and autodiff
   // functions
@@ -317,13 +317,13 @@ void bind_real_matrix(nb::module_& autodiff,
       [](const RealMatrix<double>& lhs, ComplexScalar rhs) {
         return lhs * rhs.value;
       },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 7));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 9));
   cls.def(
       "__rmul__",
       [](const RealMatrix<double>& rhs, ComplexScalar lhs) {
         return lhs.value * rhs;
       },
-      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 8));
+      nb::is_operator(), "lhs"_a, DOC(slp, operator, mul, 10));
   cls.def(
       "__truediv__",
       [](const RealMatrix<double>& lhs, ComplexScalar rhs) {
@@ -409,7 +409,7 @@ void bind_real_matrix(nb::module_& autodiff,
       [](const RealMatrix<double>& lhs, ComplexScalar rhs) {
         return lhs == rhs.value;
       },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 7));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 9));
   for_each_type<nb::detail::self_t, int, Real<double>>([&]<typename T> {
     auto rhs = [] {
       if constexpr (std::same_as<nb::detail::self_t, T>) {
@@ -418,13 +418,13 @@ void bind_real_matrix(nb::module_& autodiff,
         return "rhs"_a;
       }
     }();
-    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 11));
+    cls.def(nb::self == T(), rhs, DOC(slp, operator, eq, 13));
     cls.def(nb::self < T(), rhs, DOC(slp, operator, lt));
     cls.def(nb::self <= T(), rhs, DOC(slp, operator, le));
     cls.def(nb::self > T(), rhs, DOC(slp, operator, gt));
     cls.def(nb::self >= T(), rhs, DOC(slp, operator, ge));
     if constexpr (!std::same_as<nb::detail::self_t, T>) {
-      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 11));
+      cls.def(T() == nb::self, "rhs"_a, DOC(slp, operator, eq, 13));
       cls.def(T() < nb::self, "rhs"_a, DOC(slp, operator, lt));
       cls.def(T() <= nb::self, "rhs"_a, DOC(slp, operator, le));
       cls.def(T() > nb::self, "rhs"_a, DOC(slp, operator, gt));
@@ -436,7 +436,7 @@ void bind_real_matrix(nb::module_& autodiff,
         cls.def(
             "__eq__",
             [](const RealMatrix<double>& lhs, T&& rhs) { return lhs == rhs; },
-            nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 11));
+            nb::is_operator(), "rhs"_a, DOC(slp, operator, eq, 13));
         cls.def(
             "__lt__",
             [](const RealMatrix<double>& lhs, T&& rhs) { return lhs < rhs; },
@@ -546,7 +546,7 @@ void bind_real_matrix(nb::module_& autodiff,
       "__matmul__",
       [](const RealMatrix<double>& lhs,
          const Eigen::SparseMatrix<double>& rhs) { return lhs * rhs; },
-      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 4));
+      nb::is_operator(), "rhs"_a, DOC(slp, operator, mul, 6));
 }
 
 }  // namespace slp

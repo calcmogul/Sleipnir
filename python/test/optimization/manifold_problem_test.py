@@ -11,6 +11,7 @@ from sleipnir.autodiff import (
     Rotation3,
     Similarity2,
     UnitVector,
+    cross,
 )
 from sleipnir.optimization import (
     ExitStatus,
@@ -336,6 +337,65 @@ def test_sim3_point_set_registration() -> None:
     ) == pytest.approx(1.0, abs=solution_tolerance(1))
     assert similarity.scale().value() == pytest.approx(
         s_true, abs=solution_tolerance(1)
+    )
+
+
+def test_2d_line_fitting() -> None:
+    # Points on the line y = x/2 + 1
+    point_true = np.array([0.0, 1.0])
+    direction_true = np.array([2.0, 1.0]) / math.sqrt(5.0)
+
+    problem = Problem()
+    line = problem.line2_decision_variable()
+
+    # The squared distance from a point p to the line is (d × (o − p))², where d
+    # is the line's direction and o is its closest point to the origin
+    cost = Real(0.0)
+    for s in [-3.0, -1.0, 0.5, 2.0, 4.0]:
+        p = (point_true + s * direction_true).reshape(2, 1)
+        distance = cross(line.direction(), line.closest_point_to_origin() - p)[0]
+        cost += distance * distance
+    problem.minimize(cost)
+    check_iterates_on_manifold(problem, 0, 2)
+
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    assert abs(line.direction().value().ravel() @ direction_true) == pytest.approx(
+        1.0, abs=solution_tolerance(1)
+    )
+    closest_true = point_true - (point_true @ direction_true) * direction_true
+    assert line.closest_point_to_origin().value().ravel() == pytest.approx(
+        closest_true, abs=solution_tolerance(1)
+    )
+
+
+def test_3d_line_fitting_through_the_origin() -> None:
+    # Points on a line through the origin, where the line's closest point to the
+    # origin is zero
+    direction_true = np.array([1.0, -2.0, 0.5]) / math.sqrt(5.25)
+
+    problem = Problem()
+    line = problem.line3_decision_variable()
+    line.set_value(np.array([0.5, 0.2, -0.3]), np.array([1.0, -1.0, 1.0]))
+
+    # The squared distance from a point p to the line is ‖(o − p) × d‖², where d
+    # is the line's direction and o is its closest point to the origin
+    cost = Real(0.0)
+    for s in [-3.0, -1.0, 0.5, 2.0, 4.0]:
+        p = (s * direction_true).reshape(3, 1)
+        cost += cross(
+            line.closest_point_to_origin() - p, line.direction()
+        ).squared_norm()
+    problem.minimize(cost)
+    check_iterates_on_manifold(problem, 0, 4)
+
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    assert abs(line.direction().value().ravel() @ direction_true) == pytest.approx(
+        1.0, abs=solution_tolerance(1)
+    )
+    assert line.closest_point_to_origin().value().ravel() == pytest.approx(
+        np.zeros(3), abs=solution_tolerance(1)
     )
 
 

@@ -15,6 +15,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/pose3.hpp>
 #include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/autodiff/rotation2.hpp>
@@ -70,6 +72,52 @@ TEMPLATE_TEST_CASE("Problem - Pose3 equality", "[Problem][Manifold]",
   using std::abs;
   CHECK_THAT(abs(pose.rotation().value().dot(q_target)),
              WithinAbs(T(1), solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Line2 equality from the opposite direction",
+                   "[Problem][Manifold]", SCALAR_TYPES) {
+  using T = TestType;
+
+  // The target's direction is opposite the initial direction, the x-axis
+  const Eigen::Vector2<T> point{T(1), T(2)};
+  const Eigen::Vector2<T> direction{T(-1), T(0.2)};
+  const slp::Line2 target{point, direction};
+
+  slp::Problem<T> problem;
+  auto line = problem.line2_decision_variable();
+  problem.subject_to(line == target);
+
+  CHECK(problem.equality_constraint_type() == slp::ExpressionType::NONLINEAR);
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  using std::abs;
+  CHECK_THAT(abs(line.direction().value().dot(direction.normalized())),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+  CHECK_THAT(line.closest_point_to_origin().value(),
+             WithinAbs(target.closest_point_to_origin().value(),
+                       solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem - Line3 equality", "[Problem][Manifold]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  const Eigen::Vector3<T> point{T(1), T(-0.5), T(2)};
+  const Eigen::Vector3<T> direction{T(-1), T(0.5), T(-0.3)};
+  const slp::Line3 target{point, direction};
+
+  slp::Problem<T> problem;
+  auto line = problem.line3_decision_variable();
+  problem.subject_to(line == target);
+
+  CHECK(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  using std::abs;
+  CHECK_THAT(abs(line.direction().value().dot(direction.normalized())),
+             WithinAbs(T(1), solution_tolerance<T>(1)));
+  CHECK_THAT(line.closest_point_to_origin().value(),
+             WithinAbs(target.closest_point_to_origin().value(),
+                       solution_tolerance<T>(1)));
 }
 
 TEMPLATE_TEST_CASE("Problem - UnitVector equality: constant direction",
