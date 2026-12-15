@@ -7,8 +7,8 @@
 
 namespace slp {
 
-/// Base class for points on manifolds, like unit vectors, rotations, poses, and
-/// similarity transforms.
+/// Base class for points on manifolds, like unit vectors, rotations, poses,
+/// similarity transforms, and lines.
 ///
 /// A manifold is a set that looks flat up close, like the surface of a sphere.
 /// The tangent space at a point's current value X̄ is the flat space that

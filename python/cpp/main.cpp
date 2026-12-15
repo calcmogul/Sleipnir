@@ -10,6 +10,8 @@
 #include <sleipnir/autodiff/complex.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
 #include <sleipnir/autodiff/gradient.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/manifold/manifold.hpp>
 #include <sleipnir/autodiff/manifold/manifold_point.hpp>
 #include <sleipnir/autodiff/manifold/manifold_variable.hpp>
@@ -86,6 +88,10 @@ NB_MODULE(_sleipnir, m) {
       autodiff, "Similarity2", DOC(slp, Similarity2)};
   nb::class_<Similarity3<double>, ManifoldPoint<double>> similarity3{
       autodiff, "Similarity3", DOC(slp, Similarity3)};
+  nb::class_<Line2<double>, ManifoldPoint<double>> line2{autodiff, "Line2",
+                                                         DOC(slp, Line2)};
+  nb::class_<Line3<double>, ManifoldPoint<double>> line3{autodiff, "Line3",
+                                                         DOC(slp, Line3)};
   nb::class_<Twist2<double>> twist2{autodiff, "Twist2", DOC(slp, Twist2)};
   nb::class_<Twist3<double>> twist3{autodiff, "Twist3", DOC(slp, Twist3)};
   nb::class_<SimilarityTwist2<double>> similarity_twist2{
@@ -139,10 +145,10 @@ NB_MODULE(_sleipnir, m) {
       manifold_variable{autodiff, "ManifoldVariable",
                         DOC(slp, ManifoldVariable)};
 
-  // The forward declarations in manifold_variable.hpp and real.hpp sort first,
-  // so they take the first two Problem docstrings
+  // The forward declarations in line2.hpp, line3.hpp, manifold_variable.hpp,
+  // and real.hpp sort first, so they take the first four Problem docstrings
   nb::class_<Problem<double>> problem{optimization, "Problem",
-                                      DOC(slp, Problem, 3)};
+                                      DOC(slp, Problem, 5)};
 
   nb::enum_<DynamicsType> dynamics_type{optimization, "DynamicsType",
                                         DOC(slp, DynamicsType)};
@@ -170,6 +176,8 @@ NB_MODULE(_sleipnir, m) {
   bind_pose3(pose3);
   bind_similarity2(similarity2);
   bind_similarity3(similarity3);
+  bind_line2(line2);
+  bind_line3(line3);
   bind_twist2(twist2);
   bind_twist3(twist3);
   bind_similarity_twist2(similarity_twist2);

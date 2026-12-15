@@ -23,6 +23,9 @@
 
 namespace slp {
 
+template <typename Scalar>
+class Line3;
+
 /// A 3D rotation of autodiff expressions.
 ///
 /// The rotation is stored as a unit quaternion with components ordered
@@ -196,6 +199,9 @@ class Rotation3 : public ManifoldPoint<Scalar_> {
   }
 
  private:
+  // Line3 wraps its direction frame's unit quaternion without normalizing
+  friend class Line3<Scalar>;
+
   // The Hamilton product of unit quaternions is unit-length, so it's wrapped
   // without normalizing
   template <typename S>

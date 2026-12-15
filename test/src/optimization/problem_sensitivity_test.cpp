@@ -507,6 +507,66 @@ TEMPLATE_TEST_CASE("Problem sensitivity - Output of only parameters",
   CHECK((*S)(0, 0) == T(12));
 }
 
+TEMPLATE_TEST_CASE("Problem sensitivity - Line2 parameter", "[Problem]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  slp::Problem<T> problem;
+
+  auto x = problem.line2_decision_variable();
+  auto y = problem.line2_parameter();
+  y.set_value(Eigen::Vector2<T>{T(0.5), T(1)}, Eigen::Vector2<T>{T(2), T(1)});
+
+  // x = y
+  problem.minimize(
+      (slp::RealVector<T>{x.direction()} - slp::RealVector<T>{y.direction()})
+          .squared_norm() +
+      (x.closest_point_to_origin() - y.closest_point_to_origin())
+          .squared_norm());
+
+  REQUIRE(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  // x follows y, so x's tangent coordinates move with y's
+  const auto S = problem.sensitivity(x, y);
+  REQUIRE(S);
+  REQUIRE(S->rows() == 2);
+  REQUIRE(S->cols() == 2);
+  CHECK_THAT(*S, WithinAbs(Eigen::MatrixX<T>::Identity(2, 2),
+                           solution_tolerance<T>(1)));
+}
+
+TEMPLATE_TEST_CASE("Problem sensitivity - Line3 parameter", "[Problem]",
+                   SCALAR_TYPES) {
+  using T = TestType;
+
+  slp::Problem<T> problem;
+
+  auto x = problem.line3_decision_variable();
+  auto y = problem.line3_parameter();
+  x.set_value(Eigen::Vector3<T>::Zero(), Eigen::Vector3<T>{T(-1), T(2), T(1)});
+  y.set_value(Eigen::Vector3<T>{T(0.5), T(-1), T(0.3)},
+              Eigen::Vector3<T>{T(1), T(1), T(2)});
+
+  // x = y
+  problem.minimize(
+      (slp::RealVector<T>{x.direction()} - slp::RealVector<T>{y.direction()})
+          .squared_norm() +
+      (x.closest_point_to_origin() - y.closest_point_to_origin())
+          .squared_norm());
+
+  REQUIRE(problem.solve({.diagnostics = true}) == slp::ExitStatus::SUCCESS);
+
+  // x follows y. Their tangent coordinates are in different orthonormal bases
+  // of the same plane, so the sensitivity is orthogonal.
+  const auto S = problem.sensitivity(x, y);
+  REQUIRE(S);
+  REQUIRE(S->rows() == 4);
+  REQUIRE(S->cols() == 4);
+  CHECK_THAT(
+      Eigen::MatrixX<T>{S->transpose() * *S},
+      WithinAbs(Eigen::MatrixX<T>::Identity(4, 4), solution_tolerance<T>(1)));
+}
+
 TEMPLATE_TEST_CASE("Problem sensitivity - No solution", "[Problem]",
                    SCALAR_TYPES) {
   using T = TestType;

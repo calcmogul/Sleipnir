@@ -481,7 +481,7 @@ See [estimation.md](estimation.md) for weighting measurements, priors, outliers,
 
 ### Manifold optimization
 
-Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifold.md](manifold.md) for a tutorial.
+Use manifold decision variables for unit vectors, rotations, poses, similarity transforms, and lines instead of constraining plain vectors and matrices. See [manifold.md](manifold.md) for a tutorial.
 
 ### Custom manifolds
 

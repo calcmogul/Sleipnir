@@ -609,6 +609,8 @@ if(SLEIPNIR_BUILD_PYTHON)
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/gradient.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/hessian.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/jacobian.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/line2.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/line3.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/manifold/manifold.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/manifold/manifold_point.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/manifold/manifold_variable.hpp

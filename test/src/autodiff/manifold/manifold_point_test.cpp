@@ -5,6 +5,8 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
+#include <sleipnir/autodiff/line2.hpp>
+#include <sleipnir/autodiff/line3.hpp>
 #include <sleipnir/autodiff/manifold/manifold_point.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
 #include <sleipnir/autodiff/pose2.hpp>
@@ -45,6 +47,8 @@ TEMPLATE_TEST_CASE(
   check(slp::Pose3<T>{t3, q}, 6);
   check(slp::Similarity2<T>{t2, T(0.5), T(2)}, 4);
   check(slp::Similarity3<T>{t3, q, T(2)}, 7);
+  check(slp::Line2<T>{t2, Eigen::Vector2<T>{T(2), T(1)}}, 2);
+  check(slp::Line3<T>{t3, Eigen::Vector3<T>{T(1), T(2), T(-2)}}, 4);
 }
 
 TEMPLATE_TEST_CASE(

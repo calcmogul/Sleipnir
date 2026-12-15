@@ -419,6 +419,51 @@ def test_output_of_only_parameters() -> None:
     assert S[0, 0] == 12.0
 
 
+def test_line2_parameter() -> None:
+    problem = Problem()
+
+    x = problem.line2_decision_variable()
+    y = problem.line2_parameter()
+    y.set_value(np.array([[0.5], [1.0]]), np.array([[2.0], [1.0]]))
+
+    # x = y
+    problem.minimize(
+        (RealMatrix(x.direction()) - RealMatrix(y.direction())).squared_norm()
+        + (x.closest_point_to_origin() - y.closest_point_to_origin()).squared_norm()
+    )
+
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    # x follows y, so x's tangent coordinates move with y's
+    S = problem.sensitivity(x, y)
+    assert S is not None
+    assert S == pytest.approx(np.identity(2), abs=solution_tolerance(1))
+
+
+def test_line3_parameter() -> None:
+    problem = Problem()
+
+    x = problem.line3_decision_variable()
+    y = problem.line3_parameter()
+    x.set_value(np.zeros((3, 1)), np.array([[-1.0], [2.0], [1.0]]))
+    y.set_value(np.array([[0.5], [-1.0], [0.3]]), np.array([[1.0], [1.0], [2.0]]))
+
+    # x = y
+    problem.minimize(
+        (RealMatrix(x.direction()) - RealMatrix(y.direction())).squared_norm()
+        + (x.closest_point_to_origin() - y.closest_point_to_origin()).squared_norm()
+    )
+
+    assert problem.solve(diagnostics=True) == ExitStatus.SUCCESS
+
+    # x follows y. Their tangent coordinates are in different orthonormal bases
+    # of the same plane, so the sensitivity is orthogonal.
+    S = problem.sensitivity(x, y)
+    assert S is not None
+    assert S.shape == (4, 4)
+    assert S.T @ S == pytest.approx(np.identity(4), abs=solution_tolerance(1))
+
+
 def test_decision_variable_parameter() -> None:
     problem = Problem()
 

@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 from sleipnir.autodiff import (
+    Line2,
+    Line3,
     ManifoldPoint,
     Pose2,
     Pose3,
@@ -33,6 +35,8 @@ def test_manifold_point_tangent_displacement_is_zero_at_current_value() -> None:
     check(Pose3(t3, q), 6)
     check(Similarity2(t2, 0.5, 2.0), 4)
     check(Similarity3(t3, q, 2.0), 7)
+    check(Line2(t2, np.array([[2.0], [1.0]])), 2)
+    check(Line3(t3, np.array([[1.0], [2.0], [-2.0]])), 4)
 
 
 def test_manifold_point_tangent_displacement_is_relative_to_value_at_call() -> None:
