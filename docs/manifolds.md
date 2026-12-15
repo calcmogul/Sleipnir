@@ -455,7 +455,9 @@ problem.minimize(J)
 
 `==` between two lines constrains them to be the same line, with either direction.
 
-### Example
+### Examples
+
+[lidar_wall_fitting](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/lidar_wall_fitting) localizes a 2D lidar in a rectangular room by fitting a `Line2` to each wall. A cabinet and a sofa against the walls hide parts of them, and a least squares fit pulls the walls toward the furniture. A Cauchy loss ignores those points, and constraining adjacent walls' directions to have zero dot product keeps the room rectangular. The lidar is at the origin of its own frame, so the norm of each wall's `closest_point_to_origin()` is the lidar's distance from that wall.
 
 [stereo_line_bundle_adjustment](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/stereo_line_bundle_adjustment) maps a corridor's straight edges with a stereo camera rig while estimating the rig's trajectory. Each detected line segment's error is the distance from its endpoints to the projected line. `(camera2world * line).moment()` is normal to the plane through the line and the camera center, so a point (x̄, ȳ) in normalized image coordinates is on the projected line when the moment is orthogonal to (x̄, ȳ, 1). The stereo baseline fixes the scale, and it triangulates the lines parallel to the rig's motion, which motion alone can't.
 
