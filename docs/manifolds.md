@@ -455,6 +455,10 @@ problem.minimize(J)
 
 `==` between two lines constrains them to be the same line, with either direction.
 
+### Example
+
+[stereo_line_bundle_adjustment](https://github.com/SleipnirGroup/Sleipnir/tree/main/examples/stereo_line_bundle_adjustment) maps a corridor's straight edges with a stereo camera rig while estimating the rig's trajectory. Each detected line segment's error is the distance from its endpoints to the projected line. `(camera2world * line).moment()` is normal to the plane through the line and the camera center, so a point (x̄, ȳ) in normalized image coordinates is on the projected line when the moment is orthogonal to (x̄, ȳ, 1). The stereo baseline fixes the scale, and it triangulates the lines parallel to the rig's motion, which motion alone can't.
+
 ## What the solver sees
 
 Each iteration, the solver builds the Newton step in the _tangent space_. The tangent space holds the k step directions of each manifold variable at its current value, like the angle step for a rotation. The solver takes the cost and constraint derivatives with respect to those steps. The line search maps each step back onto the manifold and evaluates the cost and constraints there.

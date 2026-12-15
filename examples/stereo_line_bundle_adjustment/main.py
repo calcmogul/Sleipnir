@@ -1,0 +1,261 @@
+#!/usr/bin/env python
+
+"""
+Maps the straight edges of a corridor with a stereo camera rig while estimating
+the rig's trajectory (bundle adjustment with line landmarks).
+
+Man-made scenes have long straight edges, like wall–floor junctions and door
+frames, that stay detectable where point features are scarce. An infinite 3D
+line has four degrees of freedom, which a Line3 decision variable stores
+without constraints.
+
+A single camera can't observe absolute scale, and a camera moving straight down
+a corridor can't triangulate the lines parallel to its motion. A stereo rig's
+two cameras are a known baseline apart, which fixes the scale and triangulates
+those lines in every keyframe.
+
+Each detection is a 2D line segment. Its endpoints don't correspond to points on
+the 3D line, since detectors break and shorten edges, so the error of a
+detection is the pixel distance from each of its endpoints to the projected
+line.
+"""
+
+import math
+import sys
+from collections.abc import Callable
+
+import numpy as np
+import numpy.typing as npt
+from scipy.spatial.transform import Rotation
+from sleipnir.autodiff import Line3, Pose3, Rotation3, Twist3
+from sleipnir.optimization import ExitStatus, Problem
+
+Vector = npt.NDArray[np.float64]
+
+
+def main() -> None:
+    # Number of keyframes
+    N = 8
+
+    # Camera calibration: the focal length and principal point in pixels
+    f = 600.0
+    cx = 640.0
+    cy = 480.0
+
+    # Distance between the rig's two cameras
+    baseline = 0.2
+
+    # Standard deviation of a detected endpoint's pixel coordinates. Fitting a
+    # line to an edge's pixels locates it to a fraction of a pixel.
+    σ_pixel = 0.5
+
+    # The corridor is 2 m wide, 2.5 m high, and 10 m long. It runs along the
+    # world's x-axis, with z up. Its lines are the wall–floor and wall–ceiling
+    # junctions, a door frame on each side wall, and a doorway in the end wall.
+    true_lines = [
+        (np.array(start), np.array(end))
+        for start, end in [
+            # Wall–floor and wall–ceiling junctions
+            ((6.0, 1.0, 0.0), (10.0, 1.0, 0.0)),
+            ((6.0, -1.0, 0.0), (10.0, -1.0, 0.0)),
+            ((6.0, 1.0, 2.5), (10.0, 1.0, 2.5)),
+            ((6.0, -1.0, 2.5), (10.0, -1.0, 2.5)),
+            # Left door frame
+            ((6.5, 1.0, 0.0), (6.5, 1.0, 2.0)),
+            ((7.4, 1.0, 0.0), (7.4, 1.0, 2.0)),
+            ((6.5, 1.0, 2.0), (7.4, 1.0, 2.0)),
+            # Right door frame
+            ((8.0, -1.0, 0.0), (8.0, -1.0, 2.0)),
+            ((8.9, -1.0, 0.0), (8.9, -1.0, 2.0)),
+            ((8.0, -1.0, 2.0), (8.9, -1.0, 2.0)),
+            # End wall doorway
+            ((10.0, 0.45, 0.0), (10.0, 0.45, 2.0)),
+            ((10.0, -0.45, 0.0), (10.0, -0.45, 2.0)),
+            ((10.0, -0.45, 2.0), (10.0, 0.45, 2.0)),
+        ]
+    ]
+    L = len(true_lines)
+
+    # The rig walks 0.5 m down the corridor per keyframe, weaving and yawing
+    # slightly. The rig frame is x forward, y left, and z up. world2rig maps a
+    # point in the rig's frame to the world frame.
+    true_world2rig = []
+    for i in range(N):
+        phase = math.pi * i / 4.0
+        yaw = 0.08 * math.sin(phase + 0.5)
+        true_world2rig.append(
+            Pose3(
+                np.array(
+                    [
+                        0.5 * i,
+                        0.15 * math.sin(phase),
+                        1.2 + 0.03 * math.sin(2.0 * phase),
+                    ]
+                ),
+                Rotation3(math.cos(yaw / 2.0), 0.0, 0.0, math.sin(yaw / 2.0)),
+            )
+        )
+
+    # The cameras are x right, y down, and z forward, and are half the baseline
+    # to the left and right of the rig's origin
+    x, y, z, w = Rotation.from_matrix(
+        [
+            [0.0, 0.0, 1.0],
+            [-1.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0],
+        ]
+    ).as_quat()
+    rig2camera_rotation = Rotation3(w, x, y, z)
+    rig2camera = [
+        Pose3(np.array([0.0, baseline / 2.0, 0.0]), rig2camera_rotation),
+        Pose3(np.array([0.0, -baseline / 2.0, 0.0]), rig2camera_rotation),
+    ]
+
+    # Every line is in view of both cameras in every keyframe. A detection
+    # covers a random part of the line's projection, from within the first 20%
+    # of the segment to within the last 20%, with pixel noise on each endpoint.
+    # The seed is fixed so the results are repeatable. Each detection is
+    # (keyframe, camera, line, endpoints), with the endpoints' pixel
+    # coordinates (u, v).
+    rng = np.random.default_rng(42)
+    detections = []
+    for i in range(N):
+        for camera in range(2):
+            camera2world = (true_world2rig[i] * rig2camera[camera]).inverse()
+            for line, (start, end) in enumerate(true_lines):
+                fractions = (rng.uniform(0.0, 0.2), rng.uniform(0.8, 1.0))
+                endpoints = []
+                for fraction in fractions:
+                    point = (
+                        (
+                            camera2world
+                            * (start + fraction * (end - start)).reshape(3, 1)
+                        )
+                        .value()
+                        .ravel()
+                    )
+                    u = f * point[0] / point[2] + cx + σ_pixel * rng.standard_normal()
+                    v = f * point[1] / point[2] + cy + σ_pixel * rng.standard_normal()
+                    endpoints.append((u, v))
+                detections.append((i, camera, line, endpoints))
+
+    # Odometry chains noisy relative poses between keyframes for the initial
+    # guess, with standard deviations of 2 cm and 0.01 rad per keyframe. The
+    # first keyframe defines the world frame.
+    odometry = [true_world2rig[0]]
+    for i in range(N - 1):
+        noise = Twist3(rng.normal(0.0, 0.02, 3), rng.normal(0.0, 0.01, 3))
+        odometry.append(
+            odometry[i]
+            * true_world2rig[i + 1].relative_to(true_world2rig[i])
+            * noise.exp()
+        )
+
+    # Each line's initial guess, as if triangulated from a single keyframe, has
+    # 10 cm of error per endpoint coordinate
+    initial_lines = [
+        (start + rng.normal(0.0, 0.1, 3), end + rng.normal(0.0, 0.1, 3))
+        for start, end in true_lines
+    ]
+
+    def rms_position_error(position: Callable[[int], Vector]) -> float:
+        """Root mean square position error of a trajectory against the truth."""
+        total = 0.0
+        for i in range(N):
+            e = (position(i) - true_world2rig[i].translation().value()).ravel()
+            total += e @ e
+        return math.sqrt(total / N)
+
+    def rms_line_error(
+        point_and_direction: Callable[[int], tuple[Vector, Vector]],
+    ) -> float:
+        """
+        Root mean square distance from the true segments' endpoints to the
+        estimated lines. The distance from a point x to the line through p with
+        direction d is ‖(x − p) × d‖/‖d‖.
+        """
+        total = 0.0
+        for line in range(L):
+            p, d = point_and_direction(line)
+            for x in true_lines[line]:
+                e = np.cross(x - p, d)
+                total += (e @ e) / (d @ d)
+        return math.sqrt(total / (2 * L))
+
+    odometry_error = rms_position_error(lambda i: odometry[i].translation().value())
+    print(f"Odometry RMS position error: {odometry_error:.4f} m")
+    initial_line_error = rms_line_error(
+        lambda line: (
+            initial_lines[line][0],
+            initial_lines[line][1] - initial_lines[line][0],
+        )
+    )
+    print(f"Initial guess lines RMS endpoint distance: {initial_line_error:.4f} m")
+
+    problem = Problem()
+
+    # The first keyframe is fixed because it defines the world frame. The stereo
+    # baseline fixes the scale.
+    world2rig = [odometry[0]]
+    for i in range(1, N):
+        pose = problem.pose3_decision_variable()
+        pose.translation().set_value(odometry[i].translation().value())
+        pose.rotation().set_value(*odometry[i].rotation().value())
+        world2rig.append(pose)
+
+    lines: list[Line3] = []
+    for start, end in initial_lines:
+        line = problem.line3_decision_variable()
+        line.set_value(start, end - start)
+        lines.append(line)
+
+    # The camera poses that map world points into each camera's frame
+    camera2world = [
+        [(world2rig[i] * rig2camera[camera]).inverse() for camera in range(2)]
+        for i in range(N)
+    ]
+
+    # The error of each detection is the distance from each of its endpoints to
+    # the projected line, divided by the endpoints' noise standard deviation, so
+    # the cost is the detections' negative log-likelihood up to a constant. The
+    # distances are in normalized image coordinates (x̄, ȳ) = ((u − cx)/f,
+    # (v − cy)/f), where the noise standard deviation is σ_pixel/f.
+    σ = σ_pixel / f
+    J = 0.0
+    for i, camera, line, endpoints in detections:
+        # The line's moment n in the camera's frame is normal to the
+        # plane through the line and the camera center. Every point p on the
+        # line satisfies n · p = 0, so its projection (x̄, ȳ, 1) = p/p_z does
+        # too.
+        n = (camera2world[i][camera] * lines[line]).moment()
+
+        # The squared distance from (x̄, ȳ) to the projected line is
+        # (n · (x̄, ȳ, 1))²/(n₀² + n₁²)
+        normal_sq = n[0] ** 2 + n[1] ** 2
+        for u, v in endpoints:
+            x̄ = (u - cx) / f
+            ȳ = (v - cy) / f
+            residual = n[0] * x̄ + n[1] * ȳ + n[2]
+            J += residual**2 / normal_sq / σ**2
+    problem.minimize(J)
+
+    # The cost's curvature is about 10⁷ along the rig positions, so rounding
+    # them to double precision alone leaves a gradient near 10⁻⁸. The tolerance
+    # is above that.
+    if problem.solve(tolerance=1e-6, diagnostics=True) != ExitStatus.SUCCESS:
+        sys.exit(1)
+
+    solution_error = rms_position_error(lambda i: world2rig[i].translation().value())
+    print(f"Solution RMS position error: {solution_error:.4f} m")
+
+    solution_line_error = rms_line_error(
+        lambda line: (
+            lines[line].closest_point_to_origin().value().ravel(),
+            lines[line].direction().value().ravel(),
+        )
+    )
+    print(f"Solution lines RMS endpoint distance: {solution_line_error:.4f} m")
+
+
+if __name__ == "__main__":
+    main()
