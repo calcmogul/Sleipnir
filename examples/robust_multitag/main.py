@@ -21,6 +21,7 @@ initial guess (a two-step version of graduated non-convexity; Yang et al.,
 import math
 from enum import Enum
 
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation
 from sleipnir.autodiff import Pose3, Rotation3
@@ -30,6 +31,16 @@ from sleipnir.optimization import (
     geman_mcclure_loss,
     pseudo_huber_loss,
 )
+
+# camera calibration
+fx = 600
+fy = 600
+cx = 300
+cy = 150
+
+# robot is ENU, cameras are SDE. This is the rotation matrix
+# [[0, 0, 1], [-1, 0, 0], [0, -1, 0]].
+robot2camera = Pose3(np.zeros((3, 1)), Rotation3(0.5, -0.5, 0.5, -0.5))
 
 
 class Loss(Enum):
@@ -64,20 +75,10 @@ def solve(
     """
     problem = Problem()
 
-    # camera calibration
-    fx = 600
-    fy = 600
-    cx = 300
-    cy = 150
-
     # robot pose
     field2robot = problem.pose3_decision_variable()
     field2robot.translation().set_value(initial_field2robot.translation().value())
     field2robot.rotation().set_value(*initial_field2robot.rotation().value())
-
-    # robot is ENU, cameras are SDE. This is the rotation matrix
-    # [[0, 0, 1], [-1, 0, 0], [0, -1, 0]].
-    robot2camera = Pose3(np.zeros((3, 1)), Rotation3(0.5, -0.5, 0.5, -0.5))
 
     camera2field = (field2robot * robot2camera).inverse()
 
@@ -190,6 +191,79 @@ def main() -> None:
         print(f"  q = ({q[0]}, {q[1]}, {q[2]}, {q[3]})")
         print(f"  position error = {100.0 * position_error} cm")
         print(f"  rotation error = {math.degrees(rotation_error)}°")
+
+    def project(field2robot: Pose3) -> np.ndarray:
+        """
+        Projects the corners into the image from the given robot pose.
+
+        Args:
+            field2robot: The robot pose.
+
+        Returns:
+            The corners' pixel locations, one column per corner.
+        """
+        camera2field = (field2robot * robot2camera).inverse()
+        pixels = []
+        for field2point in field2points:
+            x, y, z = (camera2field @ field2point).value().ravel()
+            pixels.append([fx * x / z + cx, fy * y / z + cy])
+        return np.array(pixels).T
+
+    # Each tag gets its own zoomed view, with v down as in the image. A tag is
+    # drawn as an outline through its corners.
+    observations = np.array(point_observations).T
+    fits = [
+        ("Least squares", least_squares_field2robot, "--"),
+        ("Huber", huber_field2robot, "-."),
+        ("Geman–McClure", geman_mcclure_field2robot, "-"),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    fig.suptitle("Reprojected Corners")
+    for tag, ax in enumerate(axes):
+        corners = [4 * tag, 4 * tag + 1, 4 * tag + 2, 4 * tag + 3, 4 * tag]
+
+        ax.set_title(f"Tag {tag + 1}")
+        ax.set_xlabel("u (px)")
+        ax.set_ylabel("v (px)")
+
+        ax.plot(
+            observations[0, corners],
+            observations[1, corners],
+            color="black",
+            marker="x",
+            linestyle="none",
+            label="Detected corners",
+        )
+        if tag == 1:
+            ax.plot(
+                220.151,
+                55.775,
+                color="black",
+                marker="o",
+                fillstyle="none",
+                linestyle="none",
+                label="Misdetected corner's true location",
+            )
+
+        for name, field2robot, linestyle in fits:
+            pixels = project(field2robot)
+            ax.plot(
+                pixels[0, corners],
+                pixels[1, corners],
+                linestyle=linestyle,
+                linewidth=1,
+                label=name,
+            )
+
+        u_min, v_min = observations[:, corners].min(axis=1) - 10.0
+        u_max, v_max = observations[:, corners].max(axis=1) + 10.0
+        ax.set_xlim(u_min, u_max)
+        ax.set_ylim(v_max, v_min)
+        ax.set_aspect("equal")
+    axes[1].legend(loc="center left", bbox_to_anchor=(1.0, 0.5))
+    fig.tight_layout()
+
+    plt.show()
 
 
 if __name__ == "__main__":
