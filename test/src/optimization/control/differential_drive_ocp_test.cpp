@@ -46,8 +46,8 @@ TEMPLATE_TEST_CASE("OCP - Differential drive", "[OCP]", SCALAR_TYPES) {
 
   // Seed the min time formulation with lerp between waypoints
   for (int i = 0; i < N + 1; ++i) {
-    problem.X()[0, i].set_value(T(i) / T(N + 1));
-    problem.X()[1, i].set_value(T(i) / T(N + 1));
+    problem.X()[i][0].set_value(T(i) / T(N + 1));
+    problem.X()[i][1].set_value(T(i) / T(N + 1));
   }
 
   problem.constrain_initial_state(x_initial);
@@ -72,11 +72,11 @@ TEMPLATE_TEST_CASE("OCP - Differential drive", "[OCP]", SCALAR_TYPES) {
   auto U = problem.U();
 
   // Verify initial state
-  CHECK_THAT(X.value(0, 0), WithinAbs(x_initial[0], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(1, 0), WithinAbs(x_initial[1], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(2, 0), WithinAbs(x_initial[2], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(3, 0), WithinAbs(x_initial[3], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(4, 0), WithinAbs(x_initial[4], solution_tolerance<T>(1)));
+  CHECK_THAT(X[0].value(0), WithinAbs(x_initial[0], solution_tolerance<T>(1)));
+  CHECK_THAT(X[0].value(1), WithinAbs(x_initial[1], solution_tolerance<T>(1)));
+  CHECK_THAT(X[0].value(2), WithinAbs(x_initial[2], solution_tolerance<T>(1)));
+  CHECK_THAT(X[0].value(3), WithinAbs(x_initial[3], solution_tolerance<T>(1)));
+  CHECK_THAT(X[0].value(4), WithinAbs(x_initial[4], solution_tolerance<T>(1)));
 
   // Verify solution
   for (int k = 0; k < N; ++k) {
@@ -88,9 +88,9 @@ TEMPLATE_TEST_CASE("OCP - Differential drive", "[OCP]", SCALAR_TYPES) {
 
     // Dynamics constraints
     Eigen::Vector<T, 5> expected_x_k1 = rk4<T>(
-        &DifferentialDriveUtil<T>::dynamics_scalar, X.col(k).value(),
+        &DifferentialDriveUtil<T>::dynamics_scalar, X[k].value(),
         U.col(k).value(), std::chrono::duration<T>{problem.dt().value(0, k)});
-    Eigen::Vector<T, 5> actual_x_k1 = X.col(k + 1).value();
+    Eigen::Vector<T, 5> actual_x_k1 = X[k + 1].value();
     for (int row = 0; row < actual_x_k1.rows(); ++row) {
       INFO(std::format("  x({}) @ k = {}", row, k));
       CHECK_THAT(actual_x_k1[row],
@@ -99,11 +99,11 @@ TEMPLATE_TEST_CASE("OCP - Differential drive", "[OCP]", SCALAR_TYPES) {
   }
 
   // Verify final state
-  CHECK_THAT(X.value(0, N), WithinAbs(x_final[0], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(1, N), WithinAbs(x_final[1], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(2, N), WithinAbs(x_final[2], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(3, N), WithinAbs(x_final[3], solution_tolerance<T>(1)));
-  CHECK_THAT(X.value(4, N), WithinAbs(x_final[4], solution_tolerance<T>(1)));
+  CHECK_THAT(X[N].value(0), WithinAbs(x_final[0], solution_tolerance<T>(1)));
+  CHECK_THAT(X[N].value(1), WithinAbs(x_final[1], solution_tolerance<T>(1)));
+  CHECK_THAT(X[N].value(2), WithinAbs(x_final[2], solution_tolerance<T>(1)));
+  CHECK_THAT(X[N].value(3), WithinAbs(x_final[3], solution_tolerance<T>(1)));
+  CHECK_THAT(X[N].value(4), WithinAbs(x_final[4], solution_tolerance<T>(1)));
 
   // Log states for offline viewing
   std::ofstream states{"OCP - Differential drive states.csv"};
@@ -114,9 +114,9 @@ TEMPLATE_TEST_CASE("OCP - Differential drive", "[OCP]", SCALAR_TYPES) {
     T time(0);
     for (int k = 0; k < N + 1; ++k) {
       states << std::format("{},{},{},{},{},{}\n", time,
-                            problem.X().value(0, k), problem.X().value(1, k),
-                            problem.X().value(2, k), problem.X().value(3, k),
-                            problem.X().value(4, k));
+                            problem.X()[k].value(0), problem.X()[k].value(1),
+                            problem.X()[k].value(2), problem.X()[k].value(3),
+                            problem.X()[k].value(4));
 
       time += problem.dt().value(0, k);
     }

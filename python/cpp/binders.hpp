@@ -90,6 +90,7 @@ void bind_dynamics_type(nb::enum_<DynamicsType>& e);
 void bind_timestep_method(nb::enum_<TimestepMethod>& e);
 void bind_transcription_method(nb::enum_<TranscriptionMethod>& e);
 
-void bind_ocp(nb::class_<OCP<double>, Problem<double>>& cls);
+void bind_ocp(nb::class_<OCP<double, nb::object>, Problem<double>>& cls);
+void bind_rk4(nb::module_& optimization);
 
 }  // namespace slp

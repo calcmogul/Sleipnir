@@ -1,7 +1,6 @@
 import math
 from collections.abc import Callable
 
-import numpy as np
 import pytest
 from flywheel_util import optimal_flywheel_trajectory
 from sleipnir.autodiff import ExpressionType, RealMatrix
@@ -43,8 +42,7 @@ def flywheel_test(
     problem.set_lower_input_bound(-12)
 
     # Set up cost
-    r_mat = np.full((1, N + 1), r)
-    problem.minimize((r_mat - problem.X()) @ (r_mat - problem.X()).T)
+    problem.minimize(sum((r - x[0]) ** 2 for x in problem.X()))
 
     assert problem.cost_function_type() == ExpressionType.QUADRATIC
     if transcription_method == TranscriptionMethod.SINGLE_SHOOTING:
@@ -59,7 +57,7 @@ def flywheel_test(
     X_ref, U_ref = optimal_flywheel_trajectory(A_discrete, B_discrete, r, 12.0, N)
 
     # Verify initial state
-    assert problem.X().value(0, 0) == pytest.approx(0.0, abs=solution_tolerance(1))
+    assert problem.X()[0].value(0) == pytest.approx(0.0, abs=solution_tolerance(1))
 
     # Verify solution
     for k in range(N + 1):
@@ -67,7 +65,7 @@ def flywheel_test(
             # After the input leaves saturation, the spline's inputs chatter (see
             # below). The cost barely depends on that alternating mode, so the
             # solution is degenerate.
-            assert problem.X().value(0, k) == pytest.approx(
+            assert problem.X()[k].value(0) == pytest.approx(
                 X_ref[k], abs=solution_tolerance(5, SolutionType.DEGENERATE)
             )
             if k < N:
@@ -76,7 +74,7 @@ def flywheel_test(
                 # steady-states.
                 assert problem.U().value(0, k) == pytest.approx(U_ref[k], abs=20.0)
         else:
-            assert problem.X().value(0, k) == pytest.approx(
+            assert problem.X()[k].value(0) == pytest.approx(
                 X_ref[k], abs=solution_tolerance(1000)
             )
             if k < N:
@@ -91,7 +89,7 @@ def flywheel_test(
         file.write("Time (s),Velocity (rad/s)\n")
 
         for k in range(N + 1):
-            file.write(f"{k * dt},{problem.X().value(0, k)}\n")
+            file.write(f"{k * dt},{problem.X()[k].value(0)}\n")
 
     # Log inputs for offline viewing
     with open(f"{test_name} inputs.csv", "w") as file:

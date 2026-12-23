@@ -628,6 +628,7 @@ if(SLEIPNIR_BUILD_PYTHON)
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/autodiff/unit_vector.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/dynamics_type.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/ocp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/rk4.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/timestep_method.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/control/transcription_method.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/include/sleipnir/optimization/estimation/covariance.hpp

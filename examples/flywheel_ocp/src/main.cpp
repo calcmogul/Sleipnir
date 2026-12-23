@@ -6,6 +6,7 @@
 
 #include <Eigen/Core>
 #include <sleipnir/autodiff/matrix.hpp>
+#include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/optimization/control/dynamics_type.hpp>
 #include <sleipnir/optimization/control/ocp.hpp>
 #include <sleipnir/optimization/control/timestep_method.hpp>
@@ -43,16 +44,18 @@ int main() {
   solver.set_lower_input_bound(-12);
 
   // Set up cost
-  Eigen::Matrix<double, 1, N + 1> r_mat =
-      Eigen::Matrix<double, 1, N + 1>::Constant(r);
-  solver.minimize((r_mat - solver.X()) * (r_mat - solver.X()).T());
+  slp::Real J = 0.0;
+  for (auto& x : solver.X()) {
+    J += pow(r - x[0], 2);
+  }
+  solver.minimize(J);
 
   if (solver.solve() != slp::ExitStatus::SUCCESS) {
     return 1;
   }
 
   // The first state
-  std::println("x₀ = {}", solver.X().value(0, 0));
+  std::println("x₀ = {}", solver.X()[0].value(0));
 
   // The first input
   std::println("u₀ = {}", solver.U().value(0, 0));

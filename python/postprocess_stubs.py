@@ -12,9 +12,9 @@ stubgen can't express some things the bindings support at runtime:
    ComplexMatrix parameter also accepts a ComplexSubmatrix, except in comparison
    operators, which don't apply implicit conversions to matrix operands. Every
    Real parameter also accepts a float, and every Complex parameter also accepts
-   a complex and a Real. Return types, callback arguments, and the parameters
-   of methods Python classes override (Manifold's) are left alone since
-   those are never widened types.
+   a complex and a Real. Return types, callback arguments, self, and the
+   parameters of methods Python classes override (Manifold's) are left alone
+   since those are never widened types.
    Sparse matrix parameters annotated as scipy.sparse.csc_matrix also accept
    scipy.sparse.csr_matrix. Array parameters that nanobind copies into an Eigen
    matrix also accept arrays of narrower types (e.g., integers).
@@ -290,8 +290,14 @@ def widen_signatures(stub: str) -> str:
         for overload, sig in zip(overloads, signatures):
             for i, arg in enumerate(parameters(overload)):
                 # Callbacks receive RealMatrix or Real, so their
-                # annotations are left alone
-                if arg is None or arg.annotation is None or is_callable(arg.annotation):
+                # annotations are left alone. Annotations on self select an
+                # overload by the class's type arguments, so they are too
+                if (
+                    arg is None
+                    or arg.arg == "self"
+                    or arg.annotation is None
+                    or is_callable(arg.annotation)
+                ):
                     continue
 
                 widenings = []

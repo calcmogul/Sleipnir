@@ -38,8 +38,8 @@ def test_differential_drive_ocp() -> None:
 
     # Seed the min time formulation with lerp between waypoints
     for i in range(N + 1):
-        problem.X()[0, i].set_value(i / (N + 1))
-        problem.X()[1, i].set_value(i / (N + 1))
+        problem.X()[i][0].set_value(i / (N + 1))
+        problem.X()[i][1].set_value(i / (N + 1))
 
     problem.constrain_initial_state(x_initial)
     problem.constrain_final_state(x_final)
@@ -63,11 +63,11 @@ def test_differential_drive_ocp() -> None:
     U = problem.U()
 
     # Verify initial state
-    assert X.value(0, 0) == pytest.approx(x_initial[0, 0], abs=solution_tolerance(1))
-    assert X.value(1, 0) == pytest.approx(x_initial[1, 0], abs=solution_tolerance(1))
-    assert X.value(2, 0) == pytest.approx(x_initial[2, 0], abs=solution_tolerance(1))
-    assert X.value(3, 0) == pytest.approx(x_initial[3, 0], abs=solution_tolerance(1))
-    assert X.value(4, 0) == pytest.approx(x_initial[4, 0], abs=solution_tolerance(1))
+    assert X[0].value(0) == pytest.approx(x_initial[0, 0], abs=solution_tolerance(1))
+    assert X[0].value(1) == pytest.approx(x_initial[1, 0], abs=solution_tolerance(1))
+    assert X[0].value(2) == pytest.approx(x_initial[2, 0], abs=solution_tolerance(1))
+    assert X[0].value(3) == pytest.approx(x_initial[3, 0], abs=solution_tolerance(1))
+    assert X[0].value(4) == pytest.approx(x_initial[4, 0], abs=solution_tolerance(1))
 
     # Verify solution
     for k in range(N):
@@ -80,22 +80,22 @@ def test_differential_drive_ocp() -> None:
         # Dynamics constraints
         expected_x_k1 = rk4(
             differential_drive_dynamics_double,
-            X[:, k : k + 1].value(),
+            X[k].value(),
             U[:, k : k + 1].value(),
             problem.dt().value(0, k),
         )
-        actual_x_k1 = X[:, k + 1 : k + 2].value()
+        actual_x_k1 = X[k + 1].value()
         for row in range(actual_x_k1.shape[0]):
             assert actual_x_k1[row, 0] == pytest.approx(
                 expected_x_k1[row, 0], abs=solution_tolerance(1)
             )
 
     # Verify final state
-    assert X.value(0, N) == pytest.approx(x_final[0, 0], abs=solution_tolerance(1))
-    assert X.value(1, N) == pytest.approx(x_final[1, 0], abs=solution_tolerance(1))
-    assert X.value(2, N) == pytest.approx(x_final[2, 0], abs=solution_tolerance(1))
-    assert X.value(3, N) == pytest.approx(x_final[3, 0], abs=solution_tolerance(1))
-    assert X.value(4, N) == pytest.approx(x_final[4, 0], abs=solution_tolerance(1))
+    assert X[N].value(0) == pytest.approx(x_final[0, 0], abs=solution_tolerance(1))
+    assert X[N].value(1) == pytest.approx(x_final[1, 0], abs=solution_tolerance(1))
+    assert X[N].value(2) == pytest.approx(x_final[2, 0], abs=solution_tolerance(1))
+    assert X[N].value(3) == pytest.approx(x_final[3, 0], abs=solution_tolerance(1))
+    assert X[N].value(4) == pytest.approx(x_final[4, 0], abs=solution_tolerance(1))
 
     # Log states for offline viewing
     with open("Differential drive states.csv", "w") as f:
@@ -106,7 +106,7 @@ def test_differential_drive_ocp() -> None:
         time = 0.0
         for k in range(N + 1):
             f.write(
-                f"{time},{X.value(0, k)},{X.value(1, k)},{X.value(2, k)},{X.value(3, k)},{X.value(4, k)}\n"
+                f"{time},{X[k].value(0)},{X[k].value(1)},{X[k].value(2)},{X[k].value(3)},{X[k].value(4)}\n"
             )
 
             time += problem.dt().value(0, k)

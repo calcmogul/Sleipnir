@@ -6,13 +6,13 @@
 #include <fstream>
 #include <string>
 
-#include <Eigen/Core>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <sleipnir/autodiff/expression_type.hpp>
 #include <sleipnir/autodiff/matrix.hpp>
+#include <sleipnir/autodiff/real.hpp>
 #include <sleipnir/optimization/control/dynamics_type.hpp>
 #include <sleipnir/optimization/control/ocp.hpp>
 #include <sleipnir/optimization/control/timestep_method.hpp>
@@ -58,8 +58,11 @@ void flywheel_test(
   problem.set_lower_input_bound(T(-12));
 
   // Set up cost
-  Eigen::Matrix<T, 1, N + 1> r_mat = Eigen::Matrix<T, 1, N + 1>::Constant(r);
-  problem.minimize((r_mat - problem.X()) * (r_mat - problem.X()).T());
+  slp::Real J{T(0)};
+  for (auto& x : problem.X()) {
+    J += pow(r - x[0], T(2));
+  }
+  problem.minimize(J);
 
   CHECK(problem.cost_function_type() == slp::ExpressionType::QUADRATIC);
   if (transcription_method == slp::TranscriptionMethod::SINGLE_SHOOTING) {
@@ -76,7 +79,7 @@ void flywheel_test(
       optimal_flywheel_trajectory(A_discrete, B_discrete, r, T(12), N);
 
   // Verify initial state
-  CHECK_THAT(problem.X().value(0, 0),
+  CHECK_THAT(problem.X()[0].value(0),
              WithinAbs(T(0), solution_tolerance<T>(1)));
 
   // Verify solution
@@ -87,7 +90,7 @@ void flywheel_test(
       // After the input leaves saturation, the spline's inputs chatter (see
       // below). The cost barely depends on that alternating mode, so the
       // solution is degenerate.
-      CHECK_THAT(problem.X().value(0, k),
+      CHECK_THAT(problem.X()[k].value(0),
                  WithinAbs(X_ref(k),
                            solution_tolerance<T>(5, SolutionType::DEGENERATE)));
       if (k < N) {
@@ -97,7 +100,7 @@ void flywheel_test(
         CHECK_THAT(problem.U().value(0, k), WithinAbs(U_ref(k), T(20)));
       }
     } else {
-      CHECK_THAT(problem.X().value(0, k),
+      CHECK_THAT(problem.X()[k].value(0),
                  WithinAbs(X_ref(k), solution_tolerance<T>(1000)));
       if (k < N) {
         // The cost only depends on uₖ only through the Buₖ it adds to xₖ₊₁, so
@@ -116,7 +119,7 @@ void flywheel_test(
 
     for (int k = 0; k < N + 1; ++k) {
       states << std::format("{},{}\n", T(k) * dt.count(),
-                            problem.X().value(0, k));
+                            problem.X()[k].value(0));
     }
   }
 

@@ -6,12 +6,18 @@
 
 #include <algorithm>
 #include <chrono>
+#include <concepts>
+#include <tuple>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "sleipnir/autodiff/expression_type.hpp"
 #include "sleipnir/autodiff/matrix.hpp"
 #include "sleipnir/autodiff/real.hpp"
+#include "sleipnir/optimization/control/detail/state_space.hpp"
 #include "sleipnir/optimization/control/dynamics_type.hpp"
+#include "sleipnir/optimization/control/rk4.hpp"
 #include "sleipnir/optimization/control/timestep_method.hpp"
 #include "sleipnir/optimization/control/transcription_method.hpp"
 #include "sleipnir/optimization/problem.hpp"
@@ -36,7 +42,7 @@ namespace slp {
 /// slope is constrained. In single-shooting, states depend explicitly as a
 /// function of all previous states and all previous inputs.
 ///
-/// Explicit ODEs are integrated using RK4.
+/// Explicit ODEs are integrated using rk4().
 ///
 /// For explicit ODEs, the function must be in the form dx/dt = f(t, x, u).
 /// For discrete dynamics, the function must be in the form xₖ₊₁ = f(t, xₖ, uₖ).
@@ -48,11 +54,15 @@ namespace slp {
 /// transcription method.
 ///
 /// @tparam Scalar Scalar type.
-template <typename Scalar>
+/// @tparam State State type.
+template <typename Scalar, typename State = RealVector<Scalar>>
 class OCP : public Problem<Scalar> {
+ private:
+  using Components = detail::StateComponents<State>;
+
  public:
   /// Builds an optimization problem using system dynamics (explicit ODE or
-  /// discrete).
+  /// discrete) whose states are vectors.
   ///
   /// @param num_states The number of system states.
   /// @param num_inputs The number of system inputs.
@@ -60,178 +70,160 @@ class OCP : public Problem<Scalar> {
   /// @param num_steps The number of control points.
   /// @param dynamics Function representing explicit ODE or discrete dynamics.
   ///     <ul>
-  ///       <li>Explicit ODE: dx/dt = f(x, u)</li>
-  ///       <li>Discrete: xₖ₊₁ = f(xₖ, uₖ)</li>
+  ///       <li>Explicit ODE: dx/dt = f(x, u) or f(t, x, u, dt)</li>
+  ///       <li>Discrete: xₖ₊₁ = f(xₖ, uₖ) or f(t, xₖ, uₖ, dt)</li>
   ///     </ul>
   /// @param dynamics_type The type of system dynamics.
   /// @param timestep_method The timestep method.
   /// @param transcription_method The transcription method.
+  template <typename Dynamics>
+    requires Components::CAN_BE_VECTOR
   OCP(int num_states, int num_inputs, std::chrono::duration<Scalar> dt,
-      int num_steps,
-      function_ref<RealVector<Scalar>(const RealVector<Scalar>& x,
-                                      const RealVector<Scalar>& u)>
-          dynamics,
+      int num_steps, Dynamics&& dynamics,
       DynamicsType dynamics_type = DynamicsType::EXPLICIT_ODE,
       TimestepMethod timestep_method = TimestepMethod::FIXED,
       TranscriptionMethod transcription_method =
           TranscriptionMethod::DIRECT_TRANSCRIPTION)
-      : OCP{num_states,
-            num_inputs,
-            dt,
-            num_steps,
-            [=]([[maybe_unused]] const Real<Scalar>& t,
-                const RealVector<Scalar>& x, const RealVector<Scalar>& u,
-                [[maybe_unused]] const Real<Scalar>& dt) -> RealVector<Scalar> {
-              return dynamics(x, u);
-            },
-            dynamics_type,
-            timestep_method,
-            transcription_method} {}
+      : m_num_steps{num_steps}, m_transcription_method{transcription_method} {
+    create_inputs_and_timesteps(num_inputs, dt, timestep_method);
+
+    if (transcription_method == TranscriptionMethod::SINGLE_SHOOTING) {
+      // The states aren't decision variables, but instead depend on the input
+      // and previous states. The initial state is a parameter.
+      m_X.push_back(Components::from_vector(this->real_parameter(num_states)));
+      m_initial_state_is_parameter = true;
+    } else {
+      for (int i = 0; i < m_num_steps + 1; ++i) {
+        m_X.push_back(
+            Components::from_vector(this->real_decision_variable(num_states)));
+      }
+    }
+
+    constrain_dynamics(dynamics, dynamics_type);
+  }
 
   /// Builds an optimization problem using system dynamics (explicit ODE or
-  /// discrete).
+  /// discrete) whose states can contain rotations and poses.
   ///
-  /// @param num_states The number of system states.
+  /// rk4() documents the state types and their derivatives.
+  ///
+  /// @param make_state Function that creates one state's decision variables in
+  ///     the given problem and returns the state.
   /// @param num_inputs The number of system inputs.
   /// @param dt The timestep for fixed-step integration.
   /// @param num_steps The number of control points.
   /// @param dynamics Function representing explicit ODE or discrete dynamics.
   ///     <ul>
-  ///       <li>Explicit ODE: dx/dt = f(t, x, u, dt)</li>
-  ///       <li>Discrete: xₖ₊₁ = f(t, xₖ, uₖ, dt)</li>
+  ///       <li>Explicit ODE: dx/dt = f(x, u) or f(t, x, u, dt)</li>
+  ///       <li>Discrete: xₖ₊₁ = f(xₖ, uₖ) or f(t, xₖ, uₖ, dt)</li>
   ///     </ul>
   /// @param dynamics_type The type of system dynamics.
   /// @param timestep_method The timestep method.
   /// @param transcription_method The transcription method.
-  OCP(int num_states, int num_inputs, std::chrono::duration<Scalar> dt,
-      int num_steps,
-      function_ref<RealVector<Scalar>(
-          const Real<Scalar>& t, const RealVector<Scalar>& x,
-          const RealVector<Scalar>& u, const Real<Scalar>& dt)>
-          dynamics,
+  /// @pre The state is a vector if the transcription method is direct
+  ///     collocation.
+  template <typename Dynamics>
+  OCP(function_ref<State(Problem<Scalar>&)> make_state, int num_inputs,
+      std::chrono::duration<Scalar> dt, int num_steps, Dynamics&& dynamics,
       DynamicsType dynamics_type = DynamicsType::EXPLICIT_ODE,
       TimestepMethod timestep_method = TimestepMethod::FIXED,
       TranscriptionMethod transcription_method =
           TranscriptionMethod::DIRECT_TRANSCRIPTION)
-      : m_num_steps{num_steps},
-        m_dynamics{std::move(dynamics)},
-        m_dynamics_type{dynamics_type},
-        m_transcription_method{transcription_method} {
-    // u is num_steps + 1 so that the final constraint function evaluation works
-    m_U = this->real_decision_variable(num_inputs, m_num_steps + 1);
+      : m_num_steps{num_steps}, m_transcription_method{transcription_method} {
+    create_inputs_and_timesteps(num_inputs, dt, timestep_method);
 
-    if (timestep_method == TimestepMethod::FIXED) {
-      m_DT = RealRowVector<Scalar>{m_num_steps + 1};
-      for (int i = 0; i < num_steps + 1; ++i) {
-        m_DT[0, i] = dt.count();
-      }
-    } else if (timestep_method == TimestepMethod::VARIABLE_SINGLE) {
-      Real single_dt = this->real_decision_variable();
-      single_dt.set_value(dt.count());
-
-      // Set the member variable matrix to track the decision variable
-      m_DT = RealRowVector<Scalar>{m_num_steps + 1};
-      for (int i = 0; i < num_steps + 1; ++i) {
-        m_DT[0, i] = single_dt;
-      }
-    } else if (timestep_method == TimestepMethod::VARIABLE) {
-      m_DT = this->real_decision_variable(1, m_num_steps + 1);
-      for (int i = 0; i < num_steps + 1; ++i) {
-        m_DT[0, i].set_value(dt.count());
+    // In single-shooting, only the initial state has decision variables. The
+    // other states depend on the input and previous states.
+    m_X.push_back(make_state(*this));
+    if (transcription_method != TranscriptionMethod::SINGLE_SHOOTING) {
+      for (int i = 0; i < m_num_steps; ++i) {
+        m_X.push_back(make_state(*this));
       }
     }
 
-    if (transcription_method == TranscriptionMethod::DIRECT_TRANSCRIPTION) {
-      m_X = this->real_decision_variable(num_states, m_num_steps + 1);
-      constrain_direct_transcription();
-    } else if (transcription_method ==
-               TranscriptionMethod::DIRECT_COLLOCATION) {
-      m_X = this->real_decision_variable(num_states, m_num_steps + 1);
-      constrain_direct_collocation();
-    } else if (transcription_method == TranscriptionMethod::SINGLE_SHOOTING) {
-      // In single-shooting the states aren't decision variables, but instead
-      // depend on the input and previous states. The initial state is a
-      // parameter.
-      m_X = RealMatrix<Scalar>{detail::empty, num_states, m_num_steps + 1};
-      m_X.col(0) = this->real_parameter(num_states);
-      constrain_single_shooting();
-    }
+    constrain_dynamics(dynamics, dynamics_type);
   }
 
   /// Constrains the initial state.
   ///
-  /// @param initial_state the initial state to constrain to.
-  template <typename T>
-    requires RealScalarLike<T> || RealVectorLike<T>
-  void constrain_initial_state(const T& initial_state) {
-    auto x_0 = this->initial_state();
-
-    // Broadcast scalars to the initial state's shape
-    RealVector<Scalar> x_0_value;
-    if constexpr (RealScalarLike<T>) {
-      x_0_value = RealVector<Scalar>{detail::empty, x_0.rows(), 1};
-      for (auto& elem : x_0_value) {
-        elem = initial_state;
+  /// @param initial_state The initial state to constrain to.
+  void constrain_initial_state(const State& initial_state) {
+    if constexpr (Components::CAN_BE_VECTOR) {
+      // If the initial state is a parameter and the requested value is
+      // constant, set the parameter's value instead of adding a constraint
+      if (m_initial_state_is_parameter) {
+        RealVector<Scalar> value = Components::to_vector(initial_state);
+        if (std::ranges::all_of(value, [](const auto& elem) {
+              return elem.type() == ExpressionType::CONSTANT;
+            })) {
+          Components::to_vector(m_X.front()).set_value(value.value());
+          return;
+        }
       }
-    } else {
-      x_0_value = RealVector<Scalar>{initial_state};
     }
 
-    // In single-shooting, the initial state is a parameter, so if the requested
-    // value is constant, set the parameter's value instead of adding a
-    // constraint
-    if (m_transcription_method == TranscriptionMethod::SINGLE_SHOOTING &&
-        std::ranges::all_of(x_0_value, [](const auto& elem) {
-          return elem.type() == ExpressionType::CONSTANT;
-        })) {
-      x_0.set_value(x_0_value.value());
-    } else {
-      this->subject_to(x_0 == x_0_value);
-    }
+    this->subject_to(Components::equal(m_X.front(), initial_state));
+  }
+
+  /// Constrains the initial state.
+  ///
+  /// @param initial_state The initial state to constrain to. A scalar
+  /// constrains
+  ///     every element.
+  template <typename T>
+    requires std::same_as<State, RealVector<Scalar>> &&
+             (RealScalarLike<T> || RealVectorLike<T>)
+  void constrain_initial_state(const T& initial_state) {
+    constrain_initial_state(to_state(initial_state));
   }
 
   /// Constrains the final state.
   ///
-  /// @param final_state the final state to constrain to.
+  /// @param final_state The final state to constrain to.
+  void constrain_final_state(const State& final_state) {
+    this->subject_to(Components::equal(m_X.back(), final_state));
+  }
+
+  /// Constrains the final state.
+  ///
+  /// @param final_state The final state to constrain to. A scalar constrains
+  ///     every element.
   template <typename T>
-    requires RealScalarLike<T> || RealVectorLike<T>
+    requires std::same_as<State, RealVector<Scalar>> &&
+             (RealScalarLike<T> || RealVectorLike<T>)
   void constrain_final_state(const T& final_state) {
-    this->subject_to(this->final_state() == final_state);
+    constrain_final_state(to_state(final_state));
   }
 
   /// Sets the constraint evaluation function. This function is called
-  /// `num_steps+1` times, with the corresponding state and input
-  /// vectors.
+  /// `num_steps+1` times, with the corresponding state and input.
   ///
   /// @param callback The callback f(x, u) where x is the state and u is the
   ///     input vector.
-  void for_each_step(const function_ref<void(const RealVector<Scalar>& x,
-                                             const RealVector<Scalar>& u)>
-                         callback) {
+  void for_each_step(
+      const function_ref<void(const State& x, const RealVector<Scalar>& u)>
+          callback) {
     for (int i = 0; i < m_num_steps + 1; ++i) {
-      auto x = X().col(i);
       auto u = U().col(i);
-      callback(x, u);
+      callback(m_X[i], u);
     }
   }
 
   /// Sets the constraint evaluation function. This function is called
-  /// `num_steps+1` times, with the corresponding state and input
-  /// vectors.
+  /// `num_steps+1` times, with the corresponding state and input.
   ///
   /// @param callback The callback f(t, x, u, dt) where t is time, x is the
-  ///     state vector, u is the input vector, and dt is the timestep duration.
+  ///     state, u is the input vector, and dt is the timestep duration.
   void for_each_step(const function_ref<
-                     void(const Real<Scalar>& t, const RealVector<Scalar>& x,
+                     void(const Real<Scalar>& t, const State& x,
                           const RealVector<Scalar>& u, const Real<Scalar>& dt)>
                          callback) {
     Real<Scalar> time{0};
 
     for (int i = 0; i < m_num_steps + 1; ++i) {
-      auto x = X().col(i);
       auto u = U().col(i);
       auto dt = this->dt()[0, i];
-      callback(time, x, u, dt);
+      callback(time, m_X[i], u, dt);
 
       time += dt;
     }
@@ -275,13 +267,11 @@ class OCP : public Problem<Scalar> {
     this->subject_to(dt() <= max_timestep.count());
   }
 
-  /// Gets the state variables. After the problem is solved, this will contain
-  /// the optimized trajectory.
+  /// Gets the states. After the problem is solved, this will contain the
+  /// optimized trajectory.
   ///
-  /// Shaped (num_states)x(num_steps+1).
-  ///
-  /// @return The state variable matrix.
-  RealMatrix<Scalar>& X() { return m_X; }
+  /// @return The num_steps+1 states, one for each timestep.
+  std::vector<State>& X() { return m_X; }
 
   /// Gets the input variables. After the problem is solved, this will contain
   /// the inputs corresponding to the optimized trajectory.
@@ -304,50 +294,167 @@ class OCP : public Problem<Scalar> {
   /// Gets the initial state in the trajectory.
   ///
   /// @return The initial state of the trajectory.
-  RealVector<Scalar> initial_state() { return m_X.col(0); }
+  State initial_state() { return m_X.front(); }
 
   /// Gets the final state in the trajectory.
   ///
   /// @return The final state of the trajectory.
-  RealVector<Scalar> final_state() { return m_X.col(m_num_steps); }
+  State final_state() { return m_X.back(); }
 
  private:
   int m_num_steps;
 
-  function_ref<RealVector<Scalar>(
-      const Real<Scalar>& t, const RealVector<Scalar>& x,
-      const RealVector<Scalar>& u, const Real<Scalar>& dt)>
-      m_dynamics;
-  DynamicsType m_dynamics_type;
   TranscriptionMethod m_transcription_method;
 
-  RealMatrix<Scalar> m_X;
+  // Whether the initial state is a parameter instead of decision variables
+  bool m_initial_state_is_parameter = false;
+
+  std::vector<State> m_X;
   RealMatrix<Scalar> m_U;
   RealRowVector<Scalar> m_DT;
 
-  /// Performs 4th order Runge-Kutta integration of dx/dt = f(t, x, u) for dt.
+  /// Converts a vector to a state, or makes a state with every element set to a
+  /// scalar.
   ///
-  /// @param f The function to integrate. It must take two arguments x and u.
-  /// @param x The initial value of x.
-  /// @param u The value u held constant over the integration period.
-  /// @param t0 The initial time.
-  /// @param dt The time over which to integrate.
-  template <typename F, typename State, typename Input, typename Time>
-  State rk4(F&& f, State x, Input u, Time t0, Time dt) {
-    auto halfdt = dt * Scalar(0.5);
-    State k1 = f(t0, x, u, dt);
-    State k2 = f(t0 + halfdt, x + k1 * halfdt, u, dt);
-    State k3 = f(t0 + halfdt, x + k2 * halfdt, u, dt);
-    State k4 = f(t0 + dt, x + k3 * dt, u, dt);
+  /// @param value The vector or scalar.
+  /// @return The state.
+  template <typename T>
+  State to_state(const T& value) {
+    if constexpr (RealScalarLike<T>) {
+      RealVector<Scalar> x{detail::empty, m_X.front().rows(), 1};
+      for (auto& elem : x) {
+        elem = value;
+      }
+      return x;
+    } else {
+      return RealVector<Scalar>{value};
+    }
+  }
 
-    return x + (k1 + k2 * Scalar(2) + k3 * Scalar(2) + k4) * (dt / Scalar(6));
+  /// Evaluates the dynamics.
+  ///
+  /// @param dynamics The dynamics f(x, u) or f(t, x, u, dt).
+  /// @param t The time.
+  /// @param x The state.
+  /// @param u The input.
+  /// @param dt The timestep.
+  /// @return The derivative or next state.
+  static auto evaluate(auto& dynamics, [[maybe_unused]] const Real<Scalar>& t,
+                       const State& x, const RealVector<Scalar>& u,
+                       [[maybe_unused]] const Real<Scalar>& dt) {
+    if constexpr (std::invocable<decltype(dynamics), const State&,
+                                 const RealVector<Scalar>&>) {
+      return dynamics(x, u);
+    } else {
+      return dynamics(t, x, u, dt);
+    }
+  }
+
+  /// Creates the input and timestep variables.
+  ///
+  /// @param num_inputs The number of system inputs.
+  /// @param dt The timestep.
+  /// @param timestep_method The timestep method.
+  void create_inputs_and_timesteps(int num_inputs,
+                                   std::chrono::duration<Scalar> dt,
+                                   TimestepMethod timestep_method) {
+    // u is num_steps + 1 so that the final constraint function evaluation works
+    m_U = this->real_decision_variable(num_inputs, m_num_steps + 1);
+
+    if (timestep_method == TimestepMethod::FIXED) {
+      m_DT = RealRowVector<Scalar>{m_num_steps + 1};
+      for (int i = 0; i < m_num_steps + 1; ++i) {
+        m_DT[0, i] = dt.count();
+      }
+    } else if (timestep_method == TimestepMethod::VARIABLE_SINGLE) {
+      Real single_dt = this->real_decision_variable();
+      single_dt.set_value(dt.count());
+
+      // Set the member variable matrix to track the decision variable
+      m_DT = RealRowVector<Scalar>{m_num_steps + 1};
+      for (int i = 0; i < m_num_steps + 1; ++i) {
+        m_DT[0, i] = single_dt;
+      }
+    } else if (timestep_method == TimestepMethod::VARIABLE) {
+      m_DT = this->real_decision_variable(1, m_num_steps + 1);
+      for (int i = 0; i < m_num_steps + 1; ++i) {
+        m_DT[0, i].set_value(dt.count());
+      }
+    }
+  }
+
+  /// Applies the transcription method's dynamics constraints.
+  ///
+  /// @param dynamics The dynamics f(x, u) or f(t, x, u, dt).
+  /// @param dynamics_type The type of system dynamics.
+  void constrain_dynamics(auto& dynamics, DynamicsType dynamics_type) {
+    if (m_transcription_method == TranscriptionMethod::DIRECT_TRANSCRIPTION) {
+      constrain_direct_transcription(dynamics, dynamics_type);
+    } else if (m_transcription_method ==
+               TranscriptionMethod::DIRECT_COLLOCATION) {
+      slp_assert(Components::CAN_BE_VECTOR &&
+                 dynamics_type == DynamicsType::EXPLICIT_ODE);
+      if constexpr (Components::CAN_BE_VECTOR) {
+        constrain_direct_collocation(dynamics);
+      }
+    } else if (m_transcription_method == TranscriptionMethod::SINGLE_SHOOTING) {
+      constrain_single_shooting(dynamics, dynamics_type);
+    }
+  }
+
+  /// Returns the state at the end of a timestep.
+  ///
+  /// @param dynamics The dynamics f(x, u) or f(t, x, u, dt).
+  /// @param dynamics_type The type of system dynamics.
+  /// @param t The time at the start of the timestep.
+  /// @param x The state at the start of the timestep.
+  /// @param u The input, which is held constant over the timestep.
+  /// @param dt The timestep.
+  /// @return The state at the end of the timestep.
+  static State next_state(auto& dynamics, DynamicsType dynamics_type,
+                          const Real<Scalar>& t, const State& x,
+                          const RealVector<Scalar>& u, const Real<Scalar>& dt) {
+    using Derivative = typename Components::Derivative;
+    using Result = decltype(evaluate(dynamics, t, x, u, dt));
+
+    // A state and its derivative can be different types, so the dynamics can
+    // match only one of the dynamics types
+    constexpr bool is_explicit_ode = std::convertible_to<Result, Derivative>;
+    constexpr bool is_discrete = std::convertible_to<Result, State>;
+    static_assert(is_explicit_ode || is_discrete,
+                  "dynamics must return a state or a state's derivative");
+
+    if constexpr (is_explicit_ode) {
+      if (dynamics_type == DynamicsType::EXPLICIT_ODE) {
+        // Integrate time as a second state because the dynamics depend on it
+        auto f = [&](const std::tuple<State, Real<Scalar>>& x_t,
+                     const RealVector<Scalar>& u) {
+          const auto& [x, t] = x_t;
+          return std::tuple<Derivative, Real<Scalar>>{
+              evaluate(dynamics, t, x, u, dt), Scalar(1)};
+        };
+        return std::get<0>(rk4(f, std::tuple{x, t}, u, dt));
+      }
+    }
+    if constexpr (is_discrete) {
+      if (dynamics_type == DynamicsType::DISCRETE) {
+        return evaluate(dynamics, t, x, u, dt);
+      }
+    }
+
+    slp_assert(false && "dynamics_type doesn't match what dynamics returns");
+    std::unreachable();
   }
 
   /// Applies direct collocation dynamics constraints.
   ///
-  /// @pre The dynamics type is explicit ODE.
-  void constrain_direct_collocation() {
-    slp_assert(m_dynamics_type == DynamicsType::EXPLICIT_ODE);
+  /// @param dynamics The explicit ODE f(x, u) or f(t, x, u, dt).
+  void constrain_direct_collocation(auto& dynamics) {
+    auto f = [&](const Real<Scalar>& t, const RealVector<Scalar>& x,
+                 const RealVector<Scalar>& u, const Real<Scalar>& dt) {
+      return Components::to_vector(
+          evaluate(dynamics, t, Components::from_vector(x), u, dt));
+    };
 
     Real<Scalar> time{0};
 
@@ -355,13 +462,11 @@ class OCP : public Problem<Scalar> {
     for (int i = 0; i < m_num_steps; ++i) {
       Real h = dt()[0, i];
 
-      auto& f = m_dynamics;
-
       auto t_begin = time;
       auto t_end = t_begin + h;
 
-      auto x_begin = X().col(i);
-      auto x_end = X().col(i + 1);
+      RealVector<Scalar> x_begin = Components::to_vector(m_X[i]);
+      RealVector<Scalar> x_end = Components::to_vector(m_X[i + 1]);
 
       auto u_begin = U().col(i);
       auto u_end = U().col(i + 1);
@@ -383,52 +488,44 @@ class OCP : public Problem<Scalar> {
   }
 
   /// Applies direct transcription dynamics constraints.
-  void constrain_direct_transcription() {
+  ///
+  /// @param dynamics The dynamics f(x, u) or f(t, x, u, dt).
+  /// @param dynamics_type The type of system dynamics.
+  void constrain_direct_transcription(auto& dynamics,
+                                      DynamicsType dynamics_type) {
     Real<Scalar> time{0};
 
     for (int i = 0; i < m_num_steps; ++i) {
-      auto x_begin = X().col(i);
-      auto x_end = X().col(i + 1);
-      auto u = U().col(i);
       Real dt = this->dt()[0, i];
-
-      if (m_dynamics_type == DynamicsType::EXPLICIT_ODE) {
-        this->subject_to(x_end ==
-                         rk4<const decltype(m_dynamics)&, RealVector<Scalar>,
-                             RealVector<Scalar>, Real<Scalar>>(
-                             m_dynamics, x_begin, u, time, dt));
-      } else if (m_dynamics_type == DynamicsType::DISCRETE) {
-        this->subject_to(x_end == m_dynamics(time, x_begin, u, dt));
-      }
-
+      this->subject_to(Components::equal(
+          m_X[i + 1],
+          next_state(dynamics, dynamics_type, time, m_X[i], U().col(i), dt)));
       time += dt;
     }
   }
 
   /// Applies single shooting dynamics constraints.
-  void constrain_single_shooting() {
+  ///
+  /// @param dynamics The dynamics f(x, u) or f(t, x, u, dt).
+  /// @param dynamics_type The type of system dynamics.
+  void constrain_single_shooting(auto& dynamics, DynamicsType dynamics_type) {
     Real<Scalar> time{0};
 
     for (int i = 0; i < m_num_steps; ++i) {
-      auto x_begin = X().col(i);
-      auto x_end = X().col(i + 1);
-      auto u = U().col(i);
       Real dt = this->dt()[0, i];
-
-      if (m_dynamics_type == DynamicsType::EXPLICIT_ODE) {
-        x_end = rk4<const decltype(m_dynamics)&, RealVector<Scalar>,
-                    RealVector<Scalar>, Real<Scalar>>(m_dynamics, x_begin, u,
-                                                      time, dt);
-      } else if (m_dynamics_type == DynamicsType::DISCRETE) {
-        x_end = m_dynamics(time, x_begin, u, dt);
-      }
-
+      m_X.push_back(
+          next_state(dynamics, dynamics_type, time, m_X[i], U().col(i), dt));
       time += dt;
     }
   }
 };
 
 // @cond Suppress Doxygen
+template <typename MakeState, typename Scalar, typename... Args>
+  requires std::invocable<MakeState, Problem<Scalar>&>
+OCP(MakeState&&, int, std::chrono::duration<Scalar>, int, Args&&...)
+    -> OCP<Scalar, std::invoke_result_t<MakeState, Problem<Scalar>&>>;
+
 extern template class EXPORT_TEMPLATE_DECLARE(SLEIPNIR_DLLEXPORT) OCP<double>;
 // @endcond
 

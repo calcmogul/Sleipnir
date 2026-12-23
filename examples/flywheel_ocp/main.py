@@ -3,7 +3,6 @@
 import math
 import sys
 
-import numpy as np
 from sleipnir.autodiff import RealMatrix
 from sleipnir.optimization import (
     OCP,
@@ -48,14 +47,13 @@ def main() -> None:
     solver.set_lower_input_bound(-12)
 
     # Set up cost
-    r_mat = np.full((1, N + 1), r)
-    solver.minimize((r_mat - solver.X()) @ (r_mat - solver.X()).T)
+    solver.minimize(sum((r - x[0]) ** 2 for x in solver.X()))
 
     if solver.solve() != ExitStatus.SUCCESS:
         sys.exit(1)
 
     # The first state
-    print(f"x₀ = {solver.X().value(0, 0)}")
+    print(f"x₀ = {solver.X()[0].value(0)}")
 
     # The first input
     print(f"u₀ = {solver.U().value(0, 0)}")

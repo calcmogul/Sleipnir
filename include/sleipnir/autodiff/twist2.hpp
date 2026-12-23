@@ -21,14 +21,16 @@ class Pose2;
 
 /// A 2D twist of autodiff expressions.
 ///
-/// A twist is a change in pose along an arc of constant curvature, expressed in
-/// the frame of the pose it starts from. It's a linear part (dx, dy) and an
-/// angular part dθ in radians.
+/// A twist is a displacement or a velocity, expressed in the frame of the pose
+/// it moves. It has a linear part (dx, dy) and an angular part dθ.
 ///
-/// exp() returns the pose reached by moving along the twist from the identity,
-/// and Pose2::log() is its inverse. A body-frame velocity times a timestep is a
-/// twist, so pose * (velocity * dt).exp() integrates a constant velocity for
-/// dt.
+/// A displacement is a change in pose along an arc of constant curvature, with
+/// its angular part in radians. exp() returns the pose reached by moving along
+/// the displacement from the identity, and Pose2::log() is its inverse.
+///
+/// A velocity is a displacement per second, with its angular part in rad/s.
+/// Multiply it by a duration to get a displacement before calling exp(). For
+/// example, pose * (velocity * dt).exp() integrates a constant velocity for dt.
 ///
 /// @tparam Scalar_ Scalar type.
 template <typename Scalar_>
@@ -40,7 +42,7 @@ class Twist2 : public detail::SleipnirBase {
   /// Constructs a twist from its linear and angular parts.
   ///
   /// @param linear The linear part (dx, dy).
-  /// @param angular The angular part dθ in radians.
+  /// @param angular The angular part dθ.
   /// @pre linear is 2x1.
   Twist2(RealVector<Scalar> linear, Real<Scalar> angular)
       : m_linear{std::move(linear)}, m_angular{std::move(angular)} {
@@ -59,12 +61,12 @@ class Twist2 : public detail::SleipnirBase {
   /// @return The linear part.
   const RealVector<Scalar>& linear() const { return m_linear; }
 
-  /// Returns the angular part dθ in radians.
+  /// Returns the angular part dθ.
   ///
   /// @return The angular part.
   Real<Scalar>& angular() { return m_angular; }
 
-  /// Returns the angular part dθ in radians.
+  /// Returns the angular part dθ.
   ///
   /// @return The angular part.
   const Real<Scalar>& angular() const { return m_angular; }
