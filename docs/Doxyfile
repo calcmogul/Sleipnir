@@ -1002,8 +1002,7 @@ RECURSIVE              = YES
 # Note that relative paths are relative to the directory from which doxygen is
 # run.
 
-EXCLUDE                = README-cpp.md \
-                         README-py.md \
+EXCLUDE                = README-api.md \
                          build \
                          graphs
 

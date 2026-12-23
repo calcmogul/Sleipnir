@@ -471,79 +471,9 @@ y = autodiff.if_else(x > 0.0, autodiff.log(safe_x), 0.0)
 
 Store common subexpressions in intermediate variables and reuse them instead of writing out the subexpressions each time. This ensures common subexpressions in the expression tree are only traversed and updated once.
 
-### Minimum-time problems
+### Control
 
-Make the total time t_f a decision variable, divide it evenly across the timesteps, and minimize t_f.
-
-<div class="lang-cpp">
-
-```cpp
-constexpr int N = 100;
-constexpr double t_max = 5.0;
-
-slp::Problem<double> problem;
-
-auto x = problem.real_decision_variable(N + 1);
-auto v = problem.real_decision_variable(N);
-
-auto t_f = problem.real_decision_variable();
-t_f.set_value(t_max);
-problem.subject_to(t_f > 0);
-problem.subject_to(t_f < t_max);
-auto dt = t_f / N;
-
-for (int k = 0; k < N; ++k) {
-  problem.subject_to(x[k + 1] == x[k] + v[k] * dt);
-}
-
-problem.subject_to(x[0] == 0.0);
-problem.subject_to(x[N] == 1.0);
-problem.subject_to(slp::bounds(-1.0, v, 1.0));
-
-problem.minimize(t_f);
-
-problem.solve();
-```
-
-</div>
-<div class="lang-py">
-
-```py
-from sleipnir.optimization import Problem, bounds
-
-N = 100
-t_max = 5.0
-
-problem = Problem()
-
-x = problem.real_decision_variable(N + 1)
-v = problem.real_decision_variable(N)
-
-t_f = problem.real_decision_variable()
-t_f.set_value(t_max)
-problem.subject_to(t_f > 0)
-problem.subject_to(t_f < t_max)
-dt = t_f / N
-
-for k in range(N):
-    problem.subject_to(x[k + 1] == x[k] + v[k] * dt)
-
-problem.subject_to(x[0] == 0.0)
-problem.subject_to(x[N] == 1.0)
-problem.subject_to(bounds(-1.0, v, 1.0))
-
-problem.minimize(t_f)
-
-problem.solve()
-```
-
-</div>
-
-The nonzero initial value for t_f avoids a degenerate case, and the upper bound prevents the solver exploiting discretization artifacts.
-
-A separate dt for each timestep with equality constraints between them also works, as long as the cost is their sum. Choreo uses this to give each segment of a multi-waypoint trajectory its own timestep.
-
-Don't use a single dt variable. With cost N·dt, dt is poorly scaled and can fail. With cost dt, the cost shrinks by N, so the solver's absolute tolerance stops it before the optimum.
+See [control.md](control.md) for formulating optimal control problems, minimum-time problems, transcription methods, initialization, and model predictive control.
 
 ### Estimation
 
@@ -551,7 +481,7 @@ See [estimation.md](estimation.md) for weighting measurements, priors, outliers,
 
 ### Manifold optimization
 
-Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifolds.md](manifolds.md) for a tutorial.
+Use manifold decision variables for unit vectors, rotations, poses, and similarity transforms instead of constraining plain vectors and matrices. See [manifold.md](manifold.md) for a tutorial.
 
 ### Custom manifolds
 
