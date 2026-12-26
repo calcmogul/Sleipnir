@@ -41,6 +41,7 @@
 #include "for_each_type.hpp"
 #include "py_manifold.hpp"
 #include "real_scalar.hpp"
+#include "state_components.hpp"
 
 namespace nb = nanobind;
 
@@ -150,8 +151,8 @@ NB_MODULE(_sleipnir, m) {
   nb::enum_<TranscriptionMethod> transcription_method{
       optimization, "TranscriptionMethod", DOC(slp, TranscriptionMethod)};
 
-  nb::class_<OCP<double>, Problem<double>> ocp{optimization, "OCP",
-                                               DOC(slp, OCP)};
+  nb::class_<OCP<double, nb::object>, Problem<double>> ocp{
+      optimization, "OCP", nb::sig("class OCP[State](Problem)"), DOC(slp, OCP)};
 
   bind_expression_type(expression_type);
 
@@ -200,6 +201,7 @@ NB_MODULE(_sleipnir, m) {
   bind_transcription_method(transcription_method);
 
   bind_ocp(ocp);
+  bind_rk4(optimization);
 }
 
 }  // namespace slp

@@ -623,3 +623,5 @@ f(λ) is nonzero for θ in [0, π], and A is positive, so both inverses exist. I
 [^4]: Solà, J., Deray, J., and Atchuthan, D. "A micro Lie theory for state estimation in robotics", 2021. [https://arxiv.org/abs/1812.01537](https://arxiv.org/abs/1812.01537)
 
 [^5]: Eade, E. "Lie Groups for 2D and 3D Transformations", 2017. [https://www.ethaneade.com/lie.pdf](https://www.ethaneade.com/lie.pdf)
+
+[^6]: Celledoni, E., Marthinsen, H., and Owren, B. "An introduction to Lie group integrators – basics, new developments and applications", §2.1, 2012. [https://arxiv.org/abs/1207.0069](https://arxiv.org/abs/1207.0069)

@@ -133,6 +133,8 @@ constexpr char mkd_doc_slp_23[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_24[] = R"doc()doc";
 
+constexpr char mkd_doc_slp_25[] = R"doc()doc";
+
 constexpr char mkd_doc_slp_Complex[] =
 R"doc(A complex-valued autodiff expression.
 
@@ -2024,7 +2026,7 @@ polynomials where the centerpoint slope is constrained. In single-
 shooting, states depend explicitly as a function of all previous
 states and all previous inputs.
 
-Explicit ODEs are integrated using RK4.
+Explicit ODEs are integrated using rk4().
 
 For explicit ODEs, the function must be in the form dx/dt = f(t, x,
 u). For discrete dynamics, the function must be in the form xₖ₊₁ =
@@ -2037,13 +2039,14 @@ https://underactuated.mit.edu/trajopt.html goes into more detail on
 each transcription method.
 
 Template Args:
-    Scalar: Scalar type.)doc";
+    Scalar: Scalar type.
+    State: State type.)doc";
 
 constexpr char mkd_doc_slp_OCP_2[] = R"doc()doc";
 
 constexpr char mkd_doc_slp_OCP_OCP[] =
 R"doc(Builds an optimization problem using system dynamics (explicit ODE or
-discrete).
+discrete) whose states are vectors.
 
 Args:
     num_states: The number of system states.
@@ -2052,11 +2055,11 @@ Args:
     num_steps: The number of control points.
     dynamics: Function representing explicit ODE or discrete dynamics.
 
-* Explicit ODE: dx/dt = f(x, u)
+* Explicit ODE: dx/dt = f(x, u) or f(t, x, u, dt)
 
  
 
-* Discrete: xₖ₊₁ = f(xₖ, uₖ)
+* Discrete: xₖ₊₁ = f(xₖ, uₖ) or f(t, xₖ, uₖ, dt)
 
  
     dynamics_type: The type of system dynamics.
@@ -2067,25 +2070,32 @@ Args:
 
 constexpr char mkd_doc_slp_OCP_OCP_2[] =
 R"doc(Builds an optimization problem using system dynamics (explicit ODE or
-discrete).
+discrete) whose states can contain rotations and poses.
+
+rk4() documents the state types and their derivatives.
 
 Args:
-    num_states: The number of system states.
+    make_state: Function that creates one state's decision variables
+                in the given problem and returns the state.
     num_inputs: The number of system inputs.
     dt: The timestep for fixed-step integration.
     num_steps: The number of control points.
     dynamics: Function representing explicit ODE or discrete dynamics.
 
-* Explicit ODE: dx/dt = f(t, x, u, dt)
+* Explicit ODE: dx/dt = f(x, u) or f(t, x, u, dt)
 
  
 
-* Discrete: xₖ₊₁ = f(t, xₖ, uₖ, dt)
+* Discrete: xₖ₊₁ = f(xₖ, uₖ) or f(t, xₖ, uₖ, dt)
 
  
     dynamics_type: The type of system dynamics.
     timestep_method: The timestep method.
     transcription_method: The transcription method.
+
+Precondition:
+    The state is a vector if the transcription method is direct
+    collocation.
 
 )doc";
 
@@ -2113,7 +2123,7 @@ constexpr char mkd_doc_slp_OCP_constrain_direct_collocation[] =
 R"doc(Applies direct collocation dynamics constraints.
 
 Args:
-    f: The explicit ODE f(t, x, u, dt).
+    dynamics: The explicit ODE f(x, u) or f(t, x, u, dt).
 
 )doc";
 
@@ -2121,7 +2131,7 @@ constexpr char mkd_doc_slp_OCP_constrain_direct_transcription[] =
 R"doc(Applies direct transcription dynamics constraints.
 
 Args:
-    dynamics: The dynamics f(t, x, u, dt).
+    dynamics: The dynamics f(x, u) or f(t, x, u, dt).
     dynamics_type: The type of system dynamics.
 
 )doc";
@@ -2130,7 +2140,7 @@ constexpr char mkd_doc_slp_OCP_constrain_dynamics[] =
 R"doc(Applies the transcription method's dynamics constraints.
 
 Args:
-    dynamics: The dynamics f(t, x, u, dt).
+    dynamics: The dynamics f(x, u) or f(t, x, u, dt).
     dynamics_type: The type of system dynamics.
 
 )doc";
@@ -2139,7 +2149,16 @@ constexpr char mkd_doc_slp_OCP_constrain_final_state[] =
 R"doc(Constrains the final state.
 
 Args:
-    final_state: the final state to constrain to.
+    final_state: The final state to constrain to.
+
+)doc";
+
+constexpr char mkd_doc_slp_OCP_constrain_final_state_2[] =
+R"doc(Constrains the final state.
+
+Args:
+    final_state: The final state to constrain to. A scalar constrains
+                 every element.
 
 )doc";
 
@@ -2147,7 +2166,16 @@ constexpr char mkd_doc_slp_OCP_constrain_initial_state[] =
 R"doc(Constrains the initial state.
 
 Args:
-    initial_state: the initial state to constrain to.
+    initial_state: The initial state to constrain to.
+
+)doc";
+
+constexpr char mkd_doc_slp_OCP_constrain_initial_state_2[] =
+R"doc(Constrains the initial state.
+
+Args:
+    initial_state: The initial state to constrain to. A scalar
+                   constrains every element.
 
 )doc";
 
@@ -2155,7 +2183,7 @@ constexpr char mkd_doc_slp_OCP_constrain_single_shooting[] =
 R"doc(Applies single shooting dynamics constraints.
 
 Args:
-    dynamics: The dynamics f(t, x, u, dt).
+    dynamics: The dynamics f(x, u) or f(t, x, u, dt).
     dynamics_type: The type of system dynamics.
 
 )doc";
@@ -2181,6 +2209,25 @@ Returns:
 
 )doc";
 
+constexpr char mkd_doc_slp_OCP_evaluate[] =
+R"doc(Evaluates the dynamics.
+
+Args:
+    dynamics: The dynamics f(x, u) or f(t, x, u, dt).
+    t: The time.
+    x: The state.
+    u: The input.
+    dt: The timestep.
+
+Template Args:
+    T: The type to return, which is the state's type for discrete
+       dynamics or its derivative's type for an explicit ODE.
+
+Returns:
+    The derivative or next state.
+
+)doc";
+
 constexpr char mkd_doc_slp_OCP_final_state[] =
 R"doc(Gets the final state in the trajectory.
 
@@ -2191,7 +2238,7 @@ Returns:
 
 constexpr char mkd_doc_slp_OCP_for_each_step[] =
 R"doc(Sets the constraint evaluation function. This function is called
-`num_steps+1` times, with the corresponding state and input vectors.
+`num_steps+1` times, with the corresponding state and input.
 
 Args:
     callback: The callback f(x, u) where x is the state and u is the
@@ -2201,12 +2248,12 @@ Args:
 
 constexpr char mkd_doc_slp_OCP_for_each_step_2[] =
 R"doc(Sets the constraint evaluation function. This function is called
-`num_steps+1` times, with the corresponding state and input vectors.
+`num_steps+1` times, with the corresponding state and input.
 
 Args:
     callback: The callback f(t, x, u, dt) where t is time, x is the
-              state vector, u is the input vector, and dt is the
-              timestep duration.
+              state, u is the input vector, and dt is the timestep
+              duration.
 
 )doc";
 
@@ -2232,7 +2279,7 @@ constexpr char mkd_doc_slp_OCP_next_state[] =
 R"doc(Returns the state at the end of a timestep.
 
 Args:
-    dynamics: The dynamics f(t, x, u, dt).
+    dynamics: The dynamics f(x, u) or f(t, x, u, dt).
     dynamics_type: The type of system dynamics.
     t: The time at the start of the timestep.
     x: The state at the start of the timestep.
@@ -2241,19 +2288,6 @@ Args:
 
 Returns:
     The state at the end of the timestep.
-
-)doc";
-
-constexpr char mkd_doc_slp_OCP_rk4[] =
-R"doc(Performs 4th order Runge-Kutta integration of dx/dt = f(t, x, u) for
-dt.
-
-Args:
-    f: The function to integrate. It must take two arguments x and u.
-    x: The initial value of x.
-    u: The value u held constant over the integration period.
-    t0: The initial time.
-    dt: The time over which to integrate.
 
 )doc";
 
@@ -2288,6 +2322,18 @@ R"doc(Sets an upper bound on the input.
 Args:
     upper_bound: The upper bound that inputs must always be below.
                  Must be shaped (num_inputs)x1.
+
+)doc";
+
+constexpr char mkd_doc_slp_OCP_to_state[] =
+R"doc(Converts a vector to a state, or makes a state with every element set
+to a scalar.
+
+Args:
+    value: The vector or scalar.
+
+Returns:
+    The state.
 
 )doc";
 
@@ -5256,14 +5302,18 @@ previous inputs.)doc";
 constexpr char mkd_doc_slp_Twist2[] =
 R"doc(A 2D twist of autodiff expressions.
 
-A twist is a change in pose along an arc of constant curvature,
-expressed in the frame of the pose it starts from. It's a linear part
-(dx, dy) and an angular part dθ in radians.
+A twist is a displacement or a velocity, expressed in the frame of the
+pose it moves. It has a linear part (dx, dy) and an angular part dθ.
 
-exp() returns the pose reached by moving along the twist from the
-identity, and Pose2::log() is its inverse. A body-frame velocity times
-a timestep is a twist, so pose * (velocity * dt).exp() integrates a
-constant velocity for dt.
+A displacement is a change in pose along an arc of constant curvature,
+with its angular part in radians. exp() returns the pose reached by
+moving along the displacement from the identity, and Pose2::log() is
+its inverse.
+
+A velocity is a displacement per second, with its angular part in
+rad/s. Multiply it by a duration to get a displacement before calling
+exp(). For example, pose * (velocity * dt).exp() integrates a constant
+velocity for dt.
 
 Template Args:
     Scalar_: Scalar type.)doc";
@@ -5273,7 +5323,7 @@ R"doc(Constructs a twist from its linear and angular parts.
 
 Args:
     linear: The linear part (dx, dy).
-    angular: The angular part dθ in radians.
+    angular: The angular part dθ.
 
 Precondition:
     linear is 2x1.
@@ -5281,7 +5331,7 @@ Precondition:
 )doc";
 
 constexpr char mkd_doc_slp_Twist2_angular[] =
-R"doc(Returns the angular part dθ in radians.
+R"doc(Returns the angular part dθ.
 
 Returns:
     The angular part.
@@ -5289,7 +5339,7 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_Twist2_angular_2[] =
-R"doc(Returns the angular part dθ in radians.
+R"doc(Returns the angular part dθ.
 
 Returns:
     The angular part.
@@ -5330,14 +5380,19 @@ constexpr char mkd_doc_slp_Twist2_m_linear[] = R"doc()doc";
 constexpr char mkd_doc_slp_Twist3[] =
 R"doc(A 3D twist of autodiff expressions.
 
-A twist is a change in pose along a screw motion, expressed in the
-frame of the pose it starts from. It's a linear part (dx, dy, dz) and
-an angular part (rx, ry, rz), a rotation vector in radians.
+A twist is a displacement or a velocity, expressed in the frame of the
+pose it moves. It has a linear part (dx, dy, dz) and an angular part
+(rx, ry, rz), a rotation vector.
 
-exp() returns the pose reached by moving along the twist from the
-identity, and Pose3::log() is its inverse. A body-frame velocity times
-a timestep is a twist, so pose * (velocity * dt).exp() integrates a
-constant velocity for dt.
+A displacement is a change in pose along a screw motion, with its
+angular part in radians. exp() returns the pose reached by moving
+along the displacement from the identity, and Pose3::log() is its
+inverse.
+
+A velocity is a displacement per second, with its angular part in
+rad/s. Multiply it by a duration to get a displacement before calling
+exp(). For example, pose * (velocity * dt).exp() integrates a constant
+velocity for dt.
 
 Template Args:
     Scalar_: Scalar type.)doc";
@@ -5347,7 +5402,7 @@ R"doc(Constructs a twist from its linear and angular parts.
 
 Args:
     linear: The linear part (dx, dy, dz).
-    angular: The angular part (rx, ry, rz) in radians.
+    angular: The angular part (rx, ry, rz).
 
 Precondition:
     linear is 3x1.
@@ -5358,7 +5413,7 @@ Precondition:
 )doc";
 
 constexpr char mkd_doc_slp_Twist3_angular[] =
-R"doc(Returns the angular part (rx, ry, rz) in radians.
+R"doc(Returns the angular part (rx, ry, rz).
 
 Returns:
     The angular part.
@@ -5366,7 +5421,7 @@ Returns:
 )doc";
 
 constexpr char mkd_doc_slp_Twist3_angular_2[] =
-R"doc(Returns the angular part (rx, ry, rz) in radians.
+R"doc(Returns the angular part (rx, ry, rz).
 
 Returns:
     The angular part.
@@ -8502,6 +8557,58 @@ Template Args:
 
 Returns:
     The real part of x.
+
+)doc";
+
+constexpr char mkd_doc_slp_rk4[] =
+R"doc(Integrates the dynamics dx/dt = f(x, u) over a timestep with 4th-order
+Runge-Kutta.
+
+The state can be a scalar, vector, rotation, pose, twist, or tuple of
+them. f returns the state's derivative, which is a tuple if the state
+is. The derivative of each type is:
+
+
+  
+
+* Scalar, vector, or twist: the same type
+
+
+  
+
+* Rotation2: the angular velocity in rad/s
+
+
+  
+
+* Rotation3: the angular velocity in rad/s in the rotation's own
+  frame,
+    as a 3x1 vector
+
+
+  
+
+* Pose2: the velocity in the pose's own frame, as a Twist2
+
+
+  
+
+* Pose3: the velocity in the pose's own frame, as a Twist3
+
+
+
+
+For a position and velocity in the world frame, use a vector and a
+rotation instead of a pose.
+
+Args:
+    f: The dynamics f(x, u).
+    x: The state at the start of the timestep.
+    u: The input, which is held constant over the timestep.
+    dt: The timestep in seconds.
+
+Returns:
+    The state at the end of the timestep.
 
 )doc";
 
